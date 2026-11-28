@@ -53,6 +53,13 @@ def _connect() -> sqlite3.Connection:
             document_id TEXT,
             acknowledged INTEGER NOT NULL DEFAULT 0
         );
+        CREATE TABLE IF NOT EXISTS declarations_finalisees (
+            id TEXT PRIMARY KEY,
+            filename TEXT NOT NULL,
+            stored_name TEXT NOT NULL,
+            sha256 TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS declarations (
             template_id TEXT NOT NULL,
             annee INTEGER NOT NULL,
@@ -270,6 +277,52 @@ def save_declaration(draft: dict) -> None:
             connection.close()
 
 
+def list_finalized() -> list[dict]:
+    with _LOCK:
+        connection = _connect()
+        try:
+            rows = connection.execute("SELECT * FROM declarations_finalisees ORDER BY created_at DESC").fetchall()
+            return [_finalized(row) for row in rows]
+        finally:
+            connection.close()
+
+
+def get_finalized(form_id: str) -> dict | None:
+    with _LOCK:
+        connection = _connect()
+        try:
+            row = connection.execute("SELECT * FROM declarations_finalisees WHERE id = ?", (form_id,)).fetchone()
+            return _finalized(row) if row else None
+        finally:
+            connection.close()
+
+
+def save_finalized(row: dict) -> dict:
+    import uuid
+
+    stored = {
+        "id": row.get("id") or uuid.uuid4().hex[:12],
+        "filename": row["filename"],
+        "stored_name": row["stored_name"],
+        "sha256": row["sha256"],
+        "created_at": now(),
+    }
+    with _LOCK:
+        connection = _connect()
+        try:
+            connection.execute(
+                """
+                INSERT INTO declarations_finalisees (id, filename, stored_name, sha256, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (stored["id"], stored["filename"], stored["stored_name"], stored["sha256"], stored["created_at"]),
+            )
+            connection.commit()
+            return stored
+        finally:
+            connection.close()
+
+
 def acknowledge_alert(alert_id: str) -> None:
     with _LOCK:
         connection = _connect()
@@ -287,6 +340,7 @@ def reset_database() -> None:
             connection.execute("DELETE FROM documents")
             connection.execute("DELETE FROM alerts")
             connection.execute("DELETE FROM declarations")
+            connection.execute("DELETE FROM declarations_finalisees")
             connection.execute("DELETE FROM snapshot")
             connection.commit()
         finally:
@@ -325,6 +379,16 @@ def _declaration(row: sqlite3.Row) -> dict:
         "validated_at": row["validated_at"],
         "xlsx_name": row["xlsx_name"],
         "pdf_name": row["pdf_name"],
+    }
+
+
+def _finalized(row: sqlite3.Row) -> dict:
+    return {
+        "id": row["id"],
+        "filename": row["filename"],
+        "stored_name": row["stored_name"],
+        "sha256": row["sha256"],
+        "created_at": row["created_at"],
     }
 
 

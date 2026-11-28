@@ -1,103 +1,758 @@
 {
   "id": "is",
-  "titre": "Déclaration d'impôt sur les sociétés",
-  "organisme": "Direction générale des impôts et des domaines",
+  "titre": "Impôt sur les sociétés",
+  "organisme": "DGID — déclaration d'impôt sur les sociétés",
+  "fichier": "declaration-is.pdf",
   "champs": [
-    {
-      "id": "raison_sociale",
-      "label": "Raison sociale",
-      "type": "text",
-      "source": "societe.raison_sociale"
-    },
-    {
-      "id": "forme",
-      "label": "Forme juridique",
-      "type": "text",
-      "source": "societe.forme"
-    },
     {
       "id": "ninea",
       "label": "NINEA",
       "type": "text",
-      "source": "societe.ninea"
+      "source": "societe.ninea",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": null
     },
     {
-      "id": "rccm",
-      "label": "RCCM",
+      "id": "nom",
+      "label": "Nom du contribuable",
       "type": "text",
-      "source": "societe.rccm"
+      "source": "societe.raison_sociale",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": null
+    },
+    {
+      "id": "centre_fiscal",
+      "label": "Centre fiscal",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": null
+    },
+    {
+      "id": "centre_perception",
+      "label": "Centre de perception",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "etablissement",
+      "label": "Établissement",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "objet",
+      "label": "Objet imposable",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "periode",
+      "label": "Période d'imposition",
+      "type": "text",
+      "source": "exercice",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": null
+    },
+    {
+      "id": "debut",
+      "label": "Début de la période",
+      "type": "text",
+      "source": "debut_periode",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": null
+    },
+    {
+      "id": "fin",
+      "label": "Fin de la période",
+      "type": "text",
+      "source": "fin_periode",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": null
+    },
+    {
+      "id": "date_limite_depot",
+      "label": "Date limite de dépôt",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "date_limite_paiement",
+      "label": "Date limite de paiement",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "date_soumission",
+      "label": "Date de soumission",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
     },
     {
       "id": "adresse",
-      "label": "Adresse",
+      "label": "Adresse de correspondance",
       "type": "text",
-      "source": "societe.adresse"
+      "source": "societe.adresse",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": null
     },
     {
-      "id": "ville",
-      "label": "Ville",
+      "id": "localisation",
+      "label": "Localisation",
       "type": "text",
-      "source": "societe.ville"
+      "source": "societe.adresse",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
     },
     {
-      "id": "exercice",
-      "label": "Exercice",
+      "id": "numero_document",
+      "label": "N° document",
       "type": "text",
-      "source": "exercice"
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
     },
     {
-      "id": "resultat_fiscal",
-      "label": "Résultat fiscal / résultat avant impôt",
+      "id": "l5",
+      "label": "L5 — Chiffre d'affaires de l'année d'imposition",
       "type": "money",
-      "source": "resultat_avant_impot"
+      "source": "ca",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 5
     },
     {
-      "id": "taux_is",
-      "label": "Taux d'IS",
+      "id": "l10",
+      "label": "L10 — Bénéfice comptable de l'exercice",
+      "type": "money",
+      "source": "benefice",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 10
+    },
+    {
+      "id": "l20",
+      "label": "L20 — Amortissements non déductibles",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 20
+    },
+    {
+      "id": "l30",
+      "label": "L30 — Impôt sur les sociétés ou impôt minimum forfaitaire",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 30
+    },
+    {
+      "id": "l40",
+      "label": "L40 — Provisions et charges à payer non déductibles",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 40
+    },
+    {
+      "id": "l50",
+      "label": "L50 — Amendes et pénalités",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 50
+    },
+    {
+      "id": "l60",
+      "label": "L60 — Fraction non déductible des loyers",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 60
+    },
+    {
+      "id": "l70",
+      "label": "L70 — Intérêts excédentaires des comptes courants d'associés",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 70
+    },
+    {
+      "id": "l80",
+      "label": "L80 — Taxe spéciale sur les voitures particulières des personnes morales",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 80
+    },
+    {
+      "id": "l90",
+      "label": "L90 — Dons et subventions non déductibles",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 90
+    },
+    {
+      "id": "l100",
+      "label": "L100 — Quote-part des frais de siège non déductible",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 100
+    },
+    {
+      "id": "l110",
+      "label": "L110 — Charges concourant à la formation d'un produit exonéré",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 110
+    },
+    {
+      "id": "l120",
+      "label": "L120 — Œuvres sociales au profit du personnel non déductibles",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 120
+    },
+    {
+      "id": "l130",
+      "label": "L130 — Taxe sur les excédents de provisions techniques d'assurance non déductible",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 130
+    },
+    {
+      "id": "l140",
+      "label": "L140 — Frais de recherche et de prospection non déductibles",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 140
+    },
+    {
+      "id": "l150",
+      "label": "L150 — Sommes versées dans un régime fiscal privilégié",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 150
+    },
+    {
+      "id": "l160",
+      "label": "L160 — Autres réintégrations",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 160
+    },
+    {
+      "id": "l190",
+      "label": "L190 — Total des réintégrations",
+      "type": "money",
+      "source": null,
+      "formule": "l10+l20+l30+l40+l50+l60+l70+l80+l90+l100+l110+l120+l130+l140+l150+l160",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 190
+    },
+    {
+      "id": "l200",
+      "label": "L200 — Perte comptable de l'exercice",
+      "type": "money",
+      "source": "perte",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 200
+    },
+    {
+      "id": "l210",
+      "label": "L210 — Provisions et charges déductibles",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 210
+    },
+    {
+      "id": "l220",
+      "label": "L220 — Plus-values exonérées",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 220
+    },
+    {
+      "id": "l230",
+      "label": "L230 — Bénéfices exonérés",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 230
+    },
+    {
+      "id": "l240",
+      "label": "L240 — Provision spéciale de réévaluation de bilan",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 240
+    },
+    {
+      "id": "l250",
+      "label": "L250 — Régime des sociétés mères et filiales",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 250
+    },
+    {
+      "id": "l260",
+      "label": "L260 — Régime des participations",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 260
+    },
+    {
+      "id": "l270",
+      "label": "L270 — Autres déductions",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 270
+    },
+    {
+      "id": "l290",
+      "label": "L290 — Total des déductions",
+      "type": "money",
+      "source": null,
+      "formule": "l200+l210+l220+l230+l240+l250+l260+l270",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 290
+    },
+    {
+      "id": "l300",
+      "label": "L300 — Bénéfice avant imputation des déficits et amortissements réputés différés",
+      "type": "money",
+      "source": null,
+      "formule": "l190-l290",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 300
+    },
+    {
+      "id": "l310",
+      "label": "L310 — Déficit avant imputation des amortissements",
+      "type": "money",
+      "source": null,
+      "formule": "max(0,0-l300)",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 310
+    },
+    {
+      "id": "l315",
+      "label": "L315 — Résultat de l'exercice",
+      "type": "money",
+      "source": null,
+      "formule": "max(0,l300)",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 315
+    },
+    {
+      "id": "l320",
+      "label": "L320 — Amortissements réputés différés créés au titre de l'exercice",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 320
+    },
+    {
+      "id": "l330",
+      "label": "L330 — Déficits antérieurs imputés sur le résultat de l'exercice",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 330
+    },
+    {
+      "id": "l340",
+      "label": "L340 — Amortissements réputés différés imputés",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 340
+    },
+    {
+      "id": "l350",
+      "label": "L350 — Abattement de 15 % applicable ? (réel simplifié membre d'un CGA)",
+      "type": "text",
+      "source": "const:NON",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 350
+    },
+    {
+      "id": "l360",
+      "label": "L360 — Aide fiscale à l'investissement",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 360
+    },
+    {
+      "id": "l370",
+      "label": "L370 — Crédit d'impôt pour investissements",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 370
+    },
+    {
+      "id": "l380",
+      "label": "L380 — Réduction de base pour exportation ?",
+      "type": "text",
+      "source": "const:NON",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 380
+    },
+    {
+      "id": "l400",
+      "label": "L400 — Bénéfice imposable net ou après abattement",
+      "type": "money",
+      "source": null,
+      "formule": "si(l350,max(0,l315-l330-l340-l360-l370)*0.85,max(0,l315-l330-l340-l360-l370))",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 400
+    },
+    {
+      "id": "l405",
+      "label": "L405 — Déficit reportable",
+      "type": "money",
+      "source": null,
+      "formule": "max(0,0-l300)",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 405
+    },
+    {
+      "id": "l406",
+      "label": "L406 — Détails du déficit reportable",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "l410",
+      "label": "L410 — Premier exercice fiscal ?",
+      "type": "text",
+      "source": "const:NON",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 410
+    },
+    {
+      "id": "l415",
+      "label": "L415 — Entreprise franche d'exportation ?",
+      "type": "text",
+      "source": "const:NON",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 415
+    },
+    {
+      "id": "l416",
+      "label": "L416 — Point franc, située dans une ZFI ou exonérée ?",
+      "type": "text",
+      "source": "const:NON",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 416
+    },
+    {
+      "id": "l417",
+      "label": "L417 — Régime stabilisé (convention minière ou pétrolière) ?",
+      "type": "text",
+      "source": "const:NON",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 417
+    },
+    {
+      "id": "l421",
+      "label": "L421 — Taux d'imposition",
       "type": "percent",
-      "source": "taux_is"
+      "source": "taux_is",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 421
     },
     {
-      "id": "impot",
-      "label": "Impôt sur les sociétés",
+      "id": "l422",
+      "label": "L422 — Retenues IRC",
       "type": "money",
-      "source": "impot"
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 422
     },
     {
-      "id": "resultat_net",
-      "label": "Résultat net",
+      "id": "l423",
+      "label": "L423 — Retenues RVM",
       "type": "money",
-      "source": "resultat_net"
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 423
     },
     {
-      "id": "acomptes",
-      "label": "Acomptes déjà versés",
+      "id": "l425",
+      "label": "L425 — Montant d'IR retenu à la source",
       "type": "money",
-      "source": null
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 425
     },
     {
-      "id": "centre",
-      "label": "Centre des impôts",
+      "id": "l430",
+      "label": "L430 — Acompte BIC",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 430
+    },
+    {
+      "id": "l435",
+      "label": "L435 — Autres retenues",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 435
+    },
+    {
+      "id": "l440",
+      "label": "L440 — Montant payé par acompte provisionnel",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 440
+    },
+    {
+      "id": "l450",
+      "label": "L450 — Impôt à payer",
+      "type": "money",
+      "source": null,
+      "formule": "l400*l421",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 450
+    },
+    {
+      "id": "l460",
+      "label": "L460 — Impôt minimum forfaitaire",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 460
+    },
+    {
+      "id": "l470",
+      "label": "L470 — Impôt applicable",
+      "type": "money",
+      "source": null,
+      "formule": "max(l450,l460)",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 470
+    },
+    {
+      "id": "l480",
+      "label": "L480 — Impôts payés à l'avance",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 480
+    },
+    {
+      "id": "l485",
+      "label": "L485 — Montant de remise accordée par le directeur de la DGID",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 485
+    },
+    {
+      "id": "l490",
+      "label": "L490 — Reliquat à payer",
+      "type": "money",
+      "source": null,
+      "formule": "max(0,l470-l480-l485)",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 490
+    },
+    {
+      "id": "l500",
+      "label": "L500 — Crédit reportable",
+      "type": "money",
+      "source": null,
+      "formule": "max(0,l480+l485-l470)",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 500
+    },
+    {
+      "id": "l520",
+      "label": "L520 — Associés des SCI",
       "type": "text",
-      "source": null
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
     },
     {
-      "id": "date_declaration",
-      "label": "Date de la déclaration",
-      "type": "date",
-      "source": null
-    },
-    {
-      "id": "signataire",
-      "label": "Nom du signataire",
+      "id": "l530",
+      "label": "L530 — État nominatif des associés",
       "type": "text",
-      "source": null
-    },
-    {
-      "id": "qualite",
-      "label": "Qualité du signataire",
-      "type": "text",
-      "source": null
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
     }
   ]
 }

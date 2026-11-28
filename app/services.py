@@ -30,6 +30,7 @@ def snapshot() -> dict:
         "documents": documents,
         "alerts": alerts,
         "declarations": declarations.public_list(state, statements),
+        "declarations_finalisees": store.list_finalized(),
         "ameliorations": AMELIORATIONS,
     }
 

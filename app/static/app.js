@@ -535,23 +535,37 @@ function declShown(field, value) {
 function renderDeclarations() {
   const year = years()[yearIndex()];
   const forms = model.declarations || [];
-  const intro = `<section class="card"><div class="card-head"><div><h2>Déclarations</h2><p>Les modèles sont dans le dossier déclaration. Chaque import de pièces les remplit en même temps que l'état financier. Enregistrer conserve un brouillon, même incomplet. Valider n'accepte qu'un formulaire entièrement renseigné, puis l'écrit dans le dossier formulaire declarations renseigné, d'où il s'exporte.</p></div><button type="button" class="secondary" data-action="decl-import">Ajouter un formulaire</button></div></section>`;
+  const intro = `<section class="card"><div class="card-head"><div><h2>Déclarations</h2><p>Les modèles du dossier déclaration sont les formulaires DGID : TVA, impôt sur les sociétés, CEL valeur locative et CEL valeur ajoutée. L'import des pièces remplit leurs lignes en même temps que l'état financier. Enregistrer garde un brouillon. Valider n'accepte qu'un formulaire entièrement renseigné, hors lignes facultatives, puis l'écrit dans le dossier formulaire declarations renseigné.</p></div><div class="actions"><button type="button" class="secondary" data-action="decl-import">Ajouter un formulaire</button><button type="button" class="primary" data-action="decl-final">Importer un formulaire finalisé</button></div></div></section>`;
   if (!forms.length) return intro + `<section class="card"><p>Aucun formulaire pour le moment.</p></section>`;
   const cards = forms.map((form) => {
     const exercise = (form.exercices || {})[String(year)] || { statut: "brouillon", valeurs: {}, manquants: [] };
     const missing = new Set(exercise.manquants || []);
     const fields = form.champs.map((field) => {
       const current = (exercise.valeurs || {})[field.id] || {};
-      const hint = missing.has(field.label) ? "À compléter pour valider." : (current.origine === "pieces" ? "Rempli depuis les pièces et les états." : "");
+      const hint = missing.has(field.label)
+        ? "À compléter pour valider."
+        : field.formule
+          ? "Calculé par le formulaire."
+          : String(field.source || "").startsWith("const:")
+            ? "Valeur proposée, à confirmer."
+            : current.origine === "pieces"
+              ? "Rempli depuis les pièces et les états."
+              : field.facultatif ? "Facultatif." : "";
       return `<label class="field${missing.has(field.label) ? " missing" : ""}"><span>${esc(field.label)}</span><input data-decl-field="${esc(field.id)}" data-type="${esc(field.type)}" data-empty="keep" type="${field.type === "date" ? "date" : "text"}" value="${esc(declShown(field, current.valeur))}">${hint ? `<small>${esc(hint)}</small>` : ""}</label>`;
     }).join("");
     const validated = exercise.statut === "valide";
     const downloads = validated
       ? `<a class="ghost" href="/api/declarations/${esc(form.id)}/export?annee=${year}&format=xlsx">Exporter Excel</a><a class="ghost" href="/api/declarations/${esc(form.id)}/export?annee=${year}&format=pdf">Exporter PDF</a>`
       : "";
-    return `<section class="card" data-declaration="${esc(form.id)}"><div class="card-head"><div><h2>${esc(form.titre)}</h2><p>${esc(form.organisme || "Formulaire")} · ${esc(form.fichier || "")}</p></div><span class="status ${validated ? "importe" : "a_qualifier"}">${validated ? "Validé" : "Brouillon"}</span></div><div class="form-grid">${fields}</div><div class="actions decl-actions">${downloads}<button type="button" class="ghost" data-action="decl-save" data-id="${esc(form.id)}">Enregistrer</button><button type="button" class="primary" data-action="decl-validate" data-id="${esc(form.id)}">Valider</button></div></section>`;
+    const official = form.fichier ? `<a class="ghost" href="/api/declarations/${esc(form.id)}/modele">Modèle DGID</a>` : "";
+    return `<section class="card" data-declaration="${esc(form.id)}"><div class="card-head"><div><h2>${esc(form.titre)}</h2><p>${esc(form.organisme || "Formulaire")} · ${esc(form.fichier || "")}</p></div><span class="status ${validated ? "importe" : "a_qualifier"}">${validated ? "Validé" : "Brouillon"}</span></div><div class="form-grid">${fields}</div><div class="actions decl-actions">${official}${downloads}<button type="button" class="ghost" data-action="decl-save" data-id="${esc(form.id)}">Enregistrer</button><button type="button" class="primary" data-action="decl-validate" data-id="${esc(form.id)}">Valider</button></div></section>`;
   }).join("");
-  return intro + cards;
+  const finalized = model.declarations_finalisees || [];
+  const imported = finalized.length
+    ? finalized.map((item) => `<article class="piece"><div><strong>${esc(item.filename)}</strong> <span class="status importe">Finalisé</span><div class="note">Importé depuis un autre système, déposé dans le dossier formulaire declarations renseigné.</div></div><div class="actions"><a class="ghost" href="/api/declarations/finalises/${esc(item.id)}/fichier">Exporter</a></div></article>`).join("")
+    : "<p>Aucun formulaire finalisé importé pour le moment.</p>";
+  const archive = `<section class="card"><div class="card-head"><div><h2>Formulaires déjà finalisés</h2><p>Un formulaire produit et validé dans un autre système se dépose ici. Un fichier identique ou déjà présent est signalé avec son nom et n'est pas recopié.</p></div></div>${imported}</section>`;
+  return intro + cards + archive;
 }
 function renderPieces() {
   const documents = model.documents || [];
@@ -690,6 +704,7 @@ async function onClick(event) {
   try {
     if (action === "save") { await saveOpenDeclarations(); await persist(); }
     else if (action === "decl-import") { document.getElementById("declaration-picker").click(); }
+    else if (action === "decl-final") { document.getElementById("finalized-picker").click(); }
     else if (action === "decl-save" || action === "decl-validate") {
       await postDeclaration(button.dataset.id, action === "decl-save" ? "enregistrer" : "valider");
     } else if (action === "mode" || action === "year" || action === "portee") {
@@ -791,6 +806,26 @@ function wire() {
   document.body.addEventListener("input", (event) => {
     if (event.target.matches("[data-decl-field]")) { declDirty = true; return; }
     if (event.target.matches("input, select, textarea")) markDirty();
+  });
+  document.getElementById("finalized-picker").addEventListener("change", async (event) => {
+    const files = [...event.target.files];
+    event.target.value = "";
+    if (!files.length) return;
+    const body = new FormData();
+    files.forEach((file) => body.append("files", file));
+    busy = true;
+    try {
+      const payload = await api("/api/declarations/finalises", { method: "POST", body });
+      model = payload;
+      route = "declarations";
+      render();
+      if (payload.new_alerts?.length) showNotice(payload.new_alerts, "Doublon détecté");
+      else toast(`${files.length} formulaire${files.length > 1 ? "s" : ""} finalisé${files.length > 1 ? "s" : ""} déposé${files.length > 1 ? "s" : ""} dans le dossier des formulaires renseignés.`);
+    } catch (error) {
+      if (!error.auth) toast(error.message);
+    } finally {
+      busy = false;
+    }
   });
   document.getElementById("declaration-picker").addEventListener("change", async (event) => {
     const files = [...event.target.files];

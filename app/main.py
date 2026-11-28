@@ -162,6 +162,39 @@ def reset():
     return services.reset()
 
 
+@app.post("/api/declarations/finalises")
+async def upload_finalized_declarations(files: list[UploadFile] = File(...)):
+    uploads = [(item.filename or "formulaire", await item.read()) for item in files]
+    try:
+        _saved, alerts = declarations.import_finalized(uploads)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    payload = services.snapshot()
+    payload["new_alerts"] = alerts
+    return payload
+
+
+@app.get("/api/declarations/finalises/{form_id}/fichier")
+def download_finalized_declaration(form_id: str):
+    row = store.get_finalized(form_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Formulaire finalisé introuvable.")
+    try:
+        path = declarations.finalized_path(form_id)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    return FileResponse(path, filename=row["filename"])
+
+
+@app.get("/api/declarations/{template_id}/modele")
+def download_declaration_template(template_id: str):
+    try:
+        path = declarations.official_template_path(template_id)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    return FileResponse(path, filename=path.name)
+
+
 @app.post("/api/declarations/modeles")
 async def upload_declaration_templates(files: list[UploadFile] = File(...)):
     uploads = [(item.filename or "formulaire", await item.read()) for item in files]
