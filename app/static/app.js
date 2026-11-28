@@ -178,6 +178,7 @@ let model = null;
 let route = "tableau";
 let dirty = false;
 let declDirty = false;
+const declPeriod = {};
 let busy = false;
 
 function esc(value) {
@@ -532,13 +533,26 @@ function declShown(field, value) {
   if (field.type === "int") return String(Math.round(Number(value)));
   return String(value);
 }
+function declarationPeriod(form) {
+  if (form.periodicite !== "mois") {
+    const year = years()[yearIndex()];
+    return { key: String(year), annee: year, mois: 0, exercise: (form.exercices || {})[String(year)] || { statut: "brouillon", valeurs: {}, manquants: [] } };
+  }
+  const months = form.mois || {};
+  const preferred = declPeriod[form.id] && months[declPeriod[form.id]]
+    ? declPeriod[form.id]
+    : (months[form.periode_a_deposer] ? form.periode_a_deposer : Object.keys(months).sort().at(-1));
+  const [annee, mois] = String(preferred || "0-0").split("-");
+  return { key: preferred || "", annee: Number(annee), mois: Number(mois), exercise: months[preferred] || { statut: "brouillon", valeurs: {}, manquants: [] } };
+}
 function renderDeclarations() {
-  const year = years()[yearIndex()];
   const forms = model.declarations || [];
-  const intro = `<section class="card"><div class="card-head"><div><h2>Déclarations</h2><p>Les modèles du dossier déclaration sont les formulaires DGID : TVA, impôt sur les sociétés, CEL valeur locative et CEL valeur ajoutée. L'import des pièces remplit leurs lignes en même temps que l'état financier. Enregistrer garde un brouillon. Valider n'accepte qu'un formulaire entièrement renseigné, hors lignes facultatives, puis l'écrit dans le dossier formulaire declarations renseigné.</p></div><div class="actions"><button type="button" class="secondary" data-action="decl-import">Ajouter un formulaire</button><button type="button" class="primary" data-action="decl-final">Importer un formulaire finalisé</button></div></div></section>`;
+  const intro = `<section class="card"><div class="card-head"><div><h2>Déclarations</h2><p>Les modèles du dossier déclaration sont les formulaires DGID : TVA, impôt sur les sociétés, CEL valeur locative et CEL valeur ajoutée. Les déclarations déjà faites des mois précédents servent de référence. Au mois en cours, si le mois précédent n'a aucun mouvement, il reprend les montants du mois d'avant. Enregistrer garde un brouillon. Valider n'accepte qu'un formulaire entièrement renseigné, hors lignes facultatives.</p></div><div class="actions"><button type="button" class="secondary" data-action="decl-import">Ajouter un formulaire</button><button type="button" class="primary" data-action="decl-final">Importer un formulaire finalisé</button></div></div></section>`;
   if (!forms.length) return intro + `<section class="card"><p>Aucun formulaire pour le moment.</p></section>`;
   const cards = forms.map((form) => {
-    const exercise = (form.exercices || {})[String(year)] || { statut: "brouillon", valeurs: {}, manquants: [] };
+    const period = declarationPeriod(form);
+    const year = period.annee;
+    const exercise = period.exercise;
     const missing = new Set(exercise.manquants || []);
     const fields = form.champs.map((field) => {
       const current = (exercise.valeurs || {})[field.id] || {};
@@ -554,11 +568,21 @@ function renderDeclarations() {
       return `<label class="field${missing.has(field.label) ? " missing" : ""}"><span>${esc(field.label)}</span><input data-decl-field="${esc(field.id)}" data-type="${esc(field.type)}" data-empty="keep" type="${field.type === "date" ? "date" : "text"}" value="${esc(declShown(field, current.valeur))}">${hint ? `<small>${esc(hint)}</small>` : ""}</label>`;
     }).join("");
     const validated = exercise.statut === "valide";
+    const referenced = exercise.statut === "reference";
+    const reported = Boolean(exercise.report_de);
+    const statusText = validated ? "Validé" : referenced ? "Référence" : reported ? "Reporté" : "Brouillon";
     const downloads = validated
-      ? `<a class="ghost" href="/api/declarations/${esc(form.id)}/export?annee=${year}&format=xlsx">Exporter Excel</a><a class="ghost" href="/api/declarations/${esc(form.id)}/export?annee=${year}&format=pdf">Exporter PDF</a>`
+      ? `<a class="ghost" href="/api/declarations/${esc(form.id)}/export?annee=${year}&mois=${period.mois}&format=xlsx">Exporter Excel</a><a class="ghost" href="/api/declarations/${esc(form.id)}/export?annee=${year}&mois=${period.mois}&format=pdf">Exporter PDF</a>`
       : "";
     const official = form.fichier ? `<a class="ghost" href="/api/declarations/${esc(form.id)}/modele">Modèle DGID</a>` : "";
-    return `<section class="card" data-declaration="${esc(form.id)}"><div class="card-head"><div><h2>${esc(form.titre)}</h2><p>${esc(form.organisme || "Formulaire")} · ${esc(form.fichier || "")}</p></div><span class="status ${validated ? "importe" : "a_qualifier"}">${validated ? "Validé" : "Brouillon"}</span></div><div class="form-grid">${fields}</div><div class="actions decl-actions">${official}${downloads}<button type="button" class="ghost" data-action="decl-save" data-id="${esc(form.id)}">Enregistrer</button><button type="button" class="primary" data-action="decl-validate" data-id="${esc(form.id)}">Valider</button></div></section>`;
+    const sources = (exercise.fichiers || []).map((name) => `<a class="ghost" href="/api/declarations/references/${encodeURIComponent(name)}">${esc(name)}</a>`).join("");
+    const months = form.periodicite === "mois"
+      ? `<div class="actions">${Object.keys(form.mois || {}).sort().map((key) => `<button type="button" class="pill ${key === period.key ? "on" : ""}" data-action="decl-month" data-id="${esc(form.id)}" data-period="${esc(key)}">${esc(key)}</button>`).join("")}</div>`
+      : "";
+    const notice = form.report?.message || exercise.mention
+      ? `<div class="banner">${esc(form.report?.message || "")}${exercise.mention ? `<div>${esc(exercise.mention)}</div>` : ""}</div>`
+      : "";
+    return `<section class="card" data-declaration="${esc(form.id)}" data-annee="${year}" data-mois="${period.mois}"><div class="card-head"><div><h2>${esc(form.titre)}</h2><p>${esc(form.organisme || "Formulaire")} · ${esc(form.fichier || "")}</p></div><span class="status ${validated || referenced ? "importe" : "a_qualifier"}">${statusText}</span></div>${months}${notice}<div class="form-grid">${fields}</div><div class="actions decl-actions">${official}${sources}${downloads}<button type="button" class="ghost" data-action="decl-save" data-id="${esc(form.id)}">Enregistrer</button><button type="button" class="primary" data-action="decl-validate" data-id="${esc(form.id)}">Valider</button></div></section>`;
   }).join("");
   const finalized = model.declarations_finalisees || [];
   const imported = finalized.length
@@ -640,7 +664,7 @@ async function saveOpenDeclarations() {
     model = await api(`/api/declarations/${card.dataset.declaration}/enregistrer`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ annee: years()[yearIndex()], valeurs }),
+      body: JSON.stringify({ annee: Number(card.dataset.annee), mois: Number(card.dataset.mois || 0), valeurs }),
     });
   }
   declDirty = false;
@@ -653,7 +677,7 @@ async function postDeclaration(templateId, action) {
     model = await api(`/api/declarations/${templateId}/${action}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ annee: years()[yearIndex()], valeurs }),
+      body: JSON.stringify({ annee: Number(card.dataset.annee), mois: Number(card.dataset.mois || 0), valeurs }),
     });
   } catch (error) {
     if (error.manquants) {
@@ -691,6 +715,11 @@ async function onClick(event) {
   if (!button || busy) return;
   const action = button.dataset.action;
   if (action === "close-modal") { closeModal(); return; }
+  if (action === "decl-month") {
+    declPeriod[button.dataset.id] = button.dataset.period;
+    render();
+    return;
+  }
   if (action === "import") { document.getElementById("picker").click(); return; }
   if (action === "nav") {
     if (button.dataset.route === route) return;

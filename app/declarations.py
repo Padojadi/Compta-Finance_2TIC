@@ -7,11 +7,12 @@ entièrement renseignés puis validés sont écrits dans
 
 from __future__ import annotations
 
+import calendar
 import json
 import os
 import re
 import unicodedata
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from io import BytesIO
 from pathlib import Path
 
@@ -26,12 +27,16 @@ from .duplicates import fold
 from .export_pdf import _font
 from .extract import ExtractError, extract_text
 from .numbers import money
+from .reference_declarations import MONTH_NAMES, load_references, month_label, period_key, references_dir, shift_month
 from . import store
 
 FILLED_DIRNAME = "formulaire declarations renseigné"
 TEMPLATE_DIRNAME = "déclaration"
 TEMPLATE_EXTENSIONS = {".pdf", ".doc", ".docx", ".xlsx", ".json", ".jpg", ".jpeg", ".png", ".tif", ".tiff"}
 MAX_BYTES = 20 * 1024 * 1024
+MONTHLY_FORMS = {"tva", "cel-vl"}
+_PERIOD_FIELDS = {"periode", "debut", "fin"}
+_CLEARED_ON_REPORT = {"date_limite_depot", "date_limite_paiement", "date_soumission", "numero_document"}
 
 # Phrases les plus longues d'abord : la première qui est contenue dans le libellé gagne.
 _PHRASES = sorted(
@@ -241,6 +246,224 @@ def sync(state: dict, statements: dict) -> None:
             if changed:
                 draft["status"] = "brouillon"
                 store.save_declaration(draft)
+    _sync_months(state, statements)
+
+
+def app_today() -> date:
+    raw = os.environ.get("COMPTA_TODAY")
+    if raw:
+        return date.fromisoformat(raw)
+    return date.today()
+
+
+def _sync_months(state: dict, statements: dict) -> None:
+    """Pose les références, puis reporte le mois n-2 sur le mois n-1 s'il est vide."""
+    templates = {item["id"]: item for item in list_templates()}
+    for row in load_references():
+        template = templates.get(row["template_id"])
+        if template is not None:
+            _install_reference(template, row)
+    current = app_today()
+    target_year, target_month = shift_month(current.year, current.month, -1)
+    source_year, source_month = shift_month(current.year, current.month, -2)
+    for template_id in MONTHLY_FORMS:
+        template = templates.get(template_id)
+        if template is None:
+            continue
+        _file_previous_month(
+            state, statements, template, target_year, target_month, source_year, source_month
+        )
+
+
+def _install_reference(template: dict, row: dict) -> None:
+    existing = store.get_declaration(row["template_id"], row["annee"], row["mois"])
+    if existing and existing["status"] != "reference":
+        return
+    draft = _blank_draft(row["template_id"], row["annee"], row["mois"])
+    draft["status"] = "reference"
+    draft["reference_fichier"] = row["fichiers"][0]
+    known = row["valeurs"]
+    for field in template["champs"]:
+        if field["id"] not in known:
+            continue
+        draft["values"][field["id"]] = {"valeur": _coerce(field, known[field["id"]]), "origine": "reference"}
+    _apply_formulas(template, draft, origine="reference")
+    store.save_declaration(draft)
+
+
+def _file_previous_month(state, statements, template, year, month, source_year, source_month) -> None:
+    draft = store.get_declaration(template["id"], year, month)
+    if draft and (draft["status"] in {"valide", "reference"} or _has_saisie(draft)):
+        return
+    if _month_has_entries(state, year, month):
+        _fill_month_from_books(state, statements, template, year, month, draft)
+        return
+    source = store.get_declaration(template["id"], source_year, source_month)
+    if source is None or not source["values"]:
+        return
+    if draft is None:
+        draft = _blank_draft(template["id"], year, month)
+    _copy_month(template, source, draft, year, month, period_key(source_year, source_month))
+    store.save_declaration(draft)
+
+
+def _fill_month_from_books(state, statements, template, year, month, draft) -> None:
+    if draft is None:
+        draft = _blank_draft(template["id"], year, month)
+    else:
+        draft["values"] = {
+            key: value for key, value in (draft.get("values") or {}).items() if value.get("origine") == "saisie"
+        }
+    context = _month_context(state, statements, year, month)
+    for field in template["champs"]:
+        current = draft["values"].get(field["id"])
+        if field.get("formule") or (current and current.get("origine") == "saisie"):
+            continue
+        if not field.get("source"):
+            if current is None:
+                draft["values"][field["id"]] = {"valeur": None, "origine": "saisie"}
+            continue
+        value = _from_context(context, field)
+        draft["values"][field["id"]] = {"valeur": value, "origine": "pieces"}
+    _apply_formulas(template, draft)
+    draft["status"] = "brouillon"
+    draft["report_de"] = None
+    draft["reference_fichier"] = None
+    draft["validated_at"] = None
+    store.save_declaration(draft)
+
+
+def _copy_month(template, source, draft, year, month, source_key) -> None:
+    for field in template["champs"]:
+        current = draft["values"].get(field["id"])
+        if current and current.get("origine") == "saisie":
+            continue
+        if field["id"] in _PERIOD_FIELDS:
+            draft["values"][field["id"]] = {"valeur": _period_value(field["id"], year, month), "origine": "report"}
+            continue
+        if field["id"] in _CLEARED_ON_REPORT:
+            draft["values"][field["id"]] = {"valeur": None, "origine": "report"}
+            continue
+        if field.get("formule"):
+            continue
+        copied = source["values"].get(field["id"]) or {}
+        draft["values"][field["id"]] = {
+            "valeur": copied.get("valeur"),
+            "origine": copied.get("origine") or "report",
+        }
+    _apply_formulas(template, draft, origine="report")
+    draft["status"] = "brouillon"
+    draft["report_de"] = source_key
+    draft["reference_fichier"] = None
+    draft["validated_at"] = None
+
+
+def _period_value(field_id: str, year: int, month: int) -> str:
+    if field_id == "periode":
+        return f"{MONTH_NAMES[month].upper()} {year}"
+    if field_id == "debut":
+        return f"01/{month:02d}/{year}"
+    last = calendar.monthrange(year, month)[1]
+    return f"{last:02d}/{month:02d}/{year}"
+
+
+def _month_context(state: dict, statements: dict, year: int, month: int) -> dict:
+    years = statements["annees"]
+    index = years.index(year) if year in years else 0
+    context = build_context(state, statements, index)
+    prefix = f"{year:04d}-{month:02d}"
+    collected = deductible = turnover = 0
+    for row in state.get("clients") or []:
+        if str(row.get("date_facture") or "").startswith(prefix):
+            turnover += money(row.get("montant_ht"))
+            collected += money(row.get("tva"))
+    for row in state.get("fournisseurs") or []:
+        if str(row.get("date_facture") or "").startswith(prefix):
+            deductible += money(row.get("tva"))
+    context["ca"] = turnover
+    context["tva_collectee"] = collected
+    context["tva_deductible"] = deductible
+    context["tva_nette"] = max(0, collected - deductible)
+    context["credit_tva"] = max(0, deductible - collected)
+    context["exercice"] = f"{MONTH_NAMES[month].upper()} {year}"
+    context["debut_periode"] = _period_value("debut", year, month)
+    context["fin_periode"] = _period_value("fin", year, month)
+    context["mois_activite"] = 1
+    return context
+
+
+def _month_has_entries(state: dict, year: int, month: int) -> bool:
+    prefix = f"{year:04d}-{month:02d}"
+    for row in list(state.get("clients") or []) + list(state.get("fournisseurs") or []):
+        if str(row.get("date_facture") or "").startswith(prefix) and (money(row.get("montant_ht")) or money(row.get("tva"))):
+            return True
+    for row in state.get("immobilisations") or []:
+        if str(row.get("date_acquisition") or "").startswith(prefix) and money(row.get("valeur_brute")):
+            return True
+    return False
+
+
+def _has_saisie(draft: dict) -> bool:
+    return any((item or {}).get("origine") == "saisie" for item in (draft.get("values") or {}).values())
+
+
+def _de_mois(label: str) -> str:
+    return f"d'{label}" if fold(label)[:1] in "aeiouy" else f"de {label}"
+
+
+def _report_notice(template_id: str, state: dict) -> dict:
+    current = app_today()
+    target = shift_month(current.year, current.month, -1)
+    source = shift_month(current.year, current.month, -2)
+    target_label = month_label(*target)
+    source_label = month_label(*source)
+    draft = store.get_declaration(template_id, *target)
+    applied = bool(draft and draft.get("report_de") == period_key(*source))
+    if _month_has_entries(state, *target):
+        message = f"{target_label.capitalize()} a des pièces : le formulaire reprend ces montants."
+    elif applied:
+        message = (
+            f"Aucun mouvement en {target_label}. Les données du formulaire {_de_mois(source_label)} "
+            f"ont été inscrites dans le formulaire {_de_mois(target_label)}."
+        )
+    else:
+        message = (
+            f"Aucun mouvement en {target_label}. Le formulaire {_de_mois(source_label)} n'est pas disponible, "
+            "donc rien n'est reporté."
+        )
+    return {
+        "cible": period_key(*target),
+        "source": period_key(*source),
+        "fait": applied,
+        "message": message,
+    }
+
+
+def _public_period(template: dict, draft: dict) -> dict:
+    missing = _missing(template, draft["values"])
+    mention = ""
+    fichiers: list[str] = []
+    if draft["status"] == "reference":
+        for row in load_references():
+            if row["template_id"] == draft["template_id"] and row["annee"] == draft["annee"] and row["mois"] == draft["mois"]:
+                mention = row["mention"]
+                fichiers = row["fichiers"]
+                break
+    elif draft.get("report_de"):
+        year_text, month_text = str(draft["report_de"]).split("-")
+        mention = f"Inscrit depuis le formulaire de {month_label(int(year_text), int(month_text))}."
+    return {
+        "statut": draft["status"],
+        "valeurs": draft["values"],
+        "complet": not missing,
+        "manquants": missing,
+        "valide_le": draft.get("validated_at"),
+        "xlsx": draft.get("xlsx_name") if draft["status"] == "valide" else None,
+        "pdf": draft.get("pdf_name") if draft["status"] == "valide" else None,
+        "report_de": draft.get("report_de"),
+        "mention": mention,
+        "fichiers": fichiers,
+    }
 
 
 def public_list(state: dict, statements: dict) -> list[dict]:
@@ -261,12 +484,22 @@ def public_list(state: dict, statements: dict) -> list[dict]:
                 "xlsx": draft.get("xlsx_name") if draft["status"] == "valide" else None,
                 "pdf": draft.get("pdf_name") if draft["status"] == "valide" else None,
             }
+        monthly = template["id"] in MONTHLY_FORMS
+        mois = {}
+        if monthly:
+            for draft in store.list_declarations(template["id"]):
+                if draft["mois"]:
+                    mois[period_key(draft["annee"], draft["mois"])] = _public_period(template, draft)
         forms.append(
             {
                 "id": template["id"],
                 "titre": template["titre"],
                 "organisme": template.get("organisme") or "",
                 "fichier": template.get("fichier") or "",
+                "periodicite": "mois" if monthly else "annee",
+                "periode_a_deposer": _report_notice(template["id"], state)["cible"] if monthly else None,
+                "report": _report_notice(template["id"], state) if monthly else None,
+                "mois": mois,
                 "champs": [
                     {
                         "id": field["id"],
@@ -284,22 +517,27 @@ def public_list(state: dict, statements: dict) -> list[dict]:
     return forms
 
 
-def enregistrer(state: dict, statements: dict, template_id: str, year: int, submitted: dict) -> dict:
-    template, index = _locate(statements, template_id, year)
-    draft = store.get_declaration(template_id, year) or _blank_draft(template_id, year)
-    _apply(template, draft, submitted, build_context(state, statements, index))
+def enregistrer(state: dict, statements: dict, template_id: str, year: int, submitted: dict, month: int = 0) -> dict:
+    month = int(month or 0)
+    template, index = _locate(statements, template_id, year, month)
+    draft = store.get_declaration(template_id, year, month) or _blank_draft(template_id, year, month)
+    context = build_context(state, statements, index) if month == 0 else _month_context(state, statements, year, month)
+    _apply(template, draft, submitted, context)
     _apply_formulas(template, draft)
     draft["status"] = "brouillon"
     draft["validated_at"] = None
+    draft["report_de"] = None
+    draft["reference_fichier"] = None
     _remove_exports(draft)
     store.save_declaration(draft)
     return draft
 
 
-def valider(state: dict, statements: dict, template_id: str, year: int, submitted: dict) -> dict:
-    template, index = _locate(statements, template_id, year)
-    draft = store.get_declaration(template_id, year) or _blank_draft(template_id, year)
-    context = build_context(state, statements, index)
+def valider(state: dict, statements: dict, template_id: str, year: int, submitted: dict, month: int = 0) -> dict:
+    month = int(month or 0)
+    template, index = _locate(statements, template_id, year, month)
+    draft = store.get_declaration(template_id, year, month) or _blank_draft(template_id, year, month)
+    context = build_context(state, statements, index) if month == 0 else _month_context(state, statements, year, month)
     _apply(template, draft, submitted, context)
     _apply_formulas(template, draft)
     missing = _missing(template, draft["values"])
@@ -314,7 +552,7 @@ def valider(state: dict, statements: dict, template_id: str, year: int, submitte
             missing,
         )
     company = _company_slug(state)
-    stem = f"{template_id}-{year}-{company}"
+    stem = f"{template_id}-{year}-{month:02d}-{company}" if month else f"{template_id}-{year}-{company}"
     values = {field["id"]: draft["values"].get(field["id"], {}).get("valeur") for field in template["champs"]}
     xlsx_name = f"{stem}.xlsx"
     pdf_name = f"{stem}.pdf"
@@ -341,10 +579,18 @@ def official_template_path(template_id: str) -> Path:
     return path
 
 
-def export_path(template_id: str, year: int, fmt: str) -> Path:
+def reference_file(filename: str) -> Path:
+    folder = references_dir().resolve()
+    path = (folder / Path(filename).name).resolve()
+    if folder not in path.parents or not path.is_file():
+        raise ValueError("Le fichier de référence est introuvable.")
+    return path
+
+
+def export_path(template_id: str, year: int, fmt: str, month: int = 0) -> Path:
     if fmt not in {"xlsx", "pdf"}:
         raise ValueError("Format d'export inconnu.")
-    draft = store.get_declaration(template_id, year)
+    draft = store.get_declaration(template_id, year, int(month or 0))
     if draft is None or draft["status"] != "valide":
         raise ValueError("Seuls les formulaires validés, entièrement renseignés, peuvent être exportés.")
     name = draft["xlsx_name"] if fmt == "xlsx" else draft["pdf_name"]
@@ -397,33 +643,40 @@ def guess_source(label: str) -> str | None:
     return None
 
 
-def _locate(statements: dict, template_id: str, year: int) -> tuple[dict, int]:
+def _locate(statements: dict, template_id: str, year: int, month: int = 0) -> tuple[dict, int]:
     templates = {item["id"]: item for item in list_templates()}
     template = templates.get(template_id)
     if template is None:
         raise ValueError("Formulaire de déclaration introuvable dans le dossier déclaration.")
     try:
         year = int(year)
+        month = int(month or 0)
     except (TypeError, ValueError) as error:
         raise ValueError("Exercice invalide.") from error
+    if month and (template_id not in MONTHLY_FORMS or not 1 <= month <= 12):
+        raise ValueError("Mois de déclaration invalide.")
     if year not in statements["annees"]:
+        if month:
+            return template, 0
         raise ValueError("Cet exercice n'est pas couvert par les états financiers.")
     return template, statements["annees"].index(year)
 
 
-def _apply_formulas(template: dict, draft: dict) -> bool:
+def _apply_formulas(template: dict, draft: dict, origine: str = "pieces") -> bool:
     changed = False
     for field in template["champs"]:
         formule = field.get("formule")
         if not formule:
             continue
+        current = draft["values"].get(field["id"])
+        if current and current.get("origine") == "reference":
+            continue
         blocked = any(_truthy((draft["values"].get(item) or {}).get("valeur")) for item in field.get("formule_sauf") or [])
         if blocked:
             continue
         value = _coerce(field, _evaluate(formule, draft["values"]))
-        current = draft["values"].get(field["id"])
-        if current is None or current.get("valeur") != value or current.get("origine") != "pieces":
-            draft["values"][field["id"]] = {"valeur": value, "origine": "pieces"}
+        if current is None or current.get("valeur") != value or current.get("origine") != origine:
+            draft["values"][field["id"]] = {"valeur": value, "origine": origine}
             changed = True
     return changed
 
@@ -600,13 +853,16 @@ def _present(field: dict, value) -> bool:
     return True
 
 
-def _blank_draft(template_id: str, year: int) -> dict:
+def _blank_draft(template_id: str, year: int, month: int = 0) -> dict:
     return {
         "template_id": template_id,
         "annee": int(year),
+        "mois": int(month or 0),
         "values": {},
         "status": "brouillon",
         "validated_at": None,
+        "report_de": None,
+        "reference_fichier": None,
         "xlsx_name": None,
         "pdf_name": None,
     }

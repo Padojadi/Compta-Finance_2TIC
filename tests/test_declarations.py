@@ -128,6 +128,49 @@ def test_uploaded_template_is_filled_from_the_same_pieces():
     assert "Centre des impôts" in filled["manquants"]
 
 
+def test_an_empty_month_receives_the_filing_from_two_months_earlier():
+    payload = load_demo()
+    vat = _form(payload)
+    assert vat["periode_a_deposer"] == "2026-10"
+    assert vat["report"]["fait"] is True
+    assert "septembre 2026" in vat["report"]["message"]
+    assert "octobre 2026" in vat["report"]["message"]
+    october = vat["mois"]["2026-10"]
+    september = vat["mois"]["2026-09"]
+    assert september["statut"] == "reference"
+    assert september["valeurs"]["l5"]["valeur"] == 3_492_000
+    assert september["valeurs"]["l55"]["valeur"] == 628_560
+    assert september["valeurs"]["l110"]["valeur"] == 628_560
+    assert september["valeurs"]["l90"]["valeur"] == 0
+    assert october["report_de"] == "2026-09"
+    assert october["valeurs"]["l5"]["valeur"] == 3_492_000
+    assert october["valeurs"]["l55"]["valeur"] == 628_560
+    assert october["valeurs"]["l110"]["valeur"] == 628_560
+    assert october["valeurs"]["periode"]["valeur"] == "OCTOBRE 2026"
+    assert october["valeurs"]["debut"]["valeur"] == "01/10/2026"
+    assert october["valeurs"]["fin"]["valeur"] == "31/10/2026"
+    assert october["valeurs"]["numero_document"]["valeur"] is None
+    rental = _form(payload, "cel-vl")
+    january = rental["mois"]["2024-01"]
+    assert january["statut"] == "reference"
+    assert january["valeurs"]["l50"]["valeur"] == 1_200_000
+    assert january["valeurs"]["l95"]["valeur"] == 450_000
+    assert january["valeurs"]["centre_fiscal"]["valeur"] == "DAKAR-PLATEAU"
+    assert rental["report"]["fait"] is False
+    assert "2026-10" not in rental["mois"]
+
+
+def test_a_movement_in_the_filing_month_replaces_the_carried_return():
+    load_demo()
+    invoice = INVOICE.replace("Date : 02/04/2026", "Date : 15/10/2026").replace("FAC-2026-100", "FAC-2026-310")
+    payload = import_files([("facture-octobre.docx", _docx(invoice))])
+    october = _form(payload)["mois"]["2026-10"]
+    assert october["report_de"] is None
+    assert october["valeurs"]["l5"]["valeur"] == 2_000_000
+    assert october["valeurs"]["l55"]["valeur"] == 360_000
+    assert _form(payload)["mois"]["2026-09"]["valeurs"]["l5"]["valeur"] == 3_492_000
+
+
 def test_an_already_finished_form_can_be_imported_once():
     reset()
     client = TestClient(app)

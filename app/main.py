@@ -211,7 +211,9 @@ async def save_declaration(template_id: str, request: Request):
     state = store.load_state()
     statements = services.snapshot()["statements"]
     try:
-        declarations.enregistrer(state, statements, template_id, payload.get("annee"), payload.get("valeurs") or {})
+        declarations.enregistrer(
+            state, statements, template_id, payload.get("annee"), payload.get("valeurs") or {}, payload.get("mois") or 0
+        )
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
     return services.snapshot()
@@ -223,7 +225,9 @@ async def validate_declaration(template_id: str, request: Request):
     state = store.load_state()
     statements = services.snapshot()["statements"]
     try:
-        declarations.valider(state, statements, template_id, payload.get("annee"), payload.get("valeurs") or {})
+        declarations.valider(
+            state, statements, template_id, payload.get("annee"), payload.get("valeurs") or {}, payload.get("mois") or 0
+        )
     except declarations.DeclarationIncomplete as error:
         return JSONResponse({"detail": error.message, "manquants": error.missing}, status_code=400)
     except ValueError as error:
@@ -231,10 +235,19 @@ async def validate_declaration(template_id: str, request: Request):
     return services.snapshot()
 
 
-@app.get("/api/declarations/{template_id}/export")
-def export_declaration(template_id: str, annee: int, format: str = "xlsx"):
+@app.get("/api/declarations/references/{filename}")
+def download_reference_file(filename: str):
     try:
-        path = declarations.export_path(template_id, annee, format)
+        path = declarations.reference_file(filename)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    return FileResponse(path, filename=path.name)
+
+
+@app.get("/api/declarations/{template_id}/export")
+def export_declaration(template_id: str, annee: int, format: str = "xlsx", mois: int = 0):
+    try:
+        path = declarations.export_path(template_id, annee, format, mois)
     except ValueError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
     media = "application/pdf" if format == "pdf" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"

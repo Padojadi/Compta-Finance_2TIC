@@ -63,17 +63,57 @@ def _connect() -> sqlite3.Connection:
         CREATE TABLE IF NOT EXISTS declarations (
             template_id TEXT NOT NULL,
             annee INTEGER NOT NULL,
+            mois INTEGER NOT NULL DEFAULT 0,
             values_json TEXT NOT NULL,
             status TEXT NOT NULL,
             validated_at TEXT,
             xlsx_name TEXT,
             pdf_name TEXT,
+            report_de TEXT,
+            reference_fichier TEXT,
             updated_at TEXT NOT NULL,
-            PRIMARY KEY (template_id, annee)
+            PRIMARY KEY (template_id, annee, mois)
         );
         """
     )
+    _migrate_declarations(connection)
     return connection
+
+
+def _migrate_declarations(connection: sqlite3.Connection) -> None:
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(declarations)")}
+    if "mois" in columns and "report_de" in columns:
+        return
+    connection.execute("ALTER TABLE declarations RENAME TO declarations_v1")
+    connection.execute(
+        """
+        CREATE TABLE declarations (
+            template_id TEXT NOT NULL,
+            annee INTEGER NOT NULL,
+            mois INTEGER NOT NULL DEFAULT 0,
+            values_json TEXT NOT NULL,
+            status TEXT NOT NULL,
+            validated_at TEXT,
+            xlsx_name TEXT,
+            pdf_name TEXT,
+            report_de TEXT,
+            reference_fichier TEXT,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (template_id, annee, mois)
+        )
+        """
+    )
+    connection.execute(
+        """
+        INSERT INTO declarations (
+            template_id, annee, mois, values_json, status, validated_at, xlsx_name, pdf_name, updated_at
+        )
+        SELECT template_id, annee, 0, values_json, status, validated_at, xlsx_name, pdf_name, updated_at
+        FROM declarations_v1
+        """
+    )
+    connection.execute("DROP TABLE declarations_v1")
+    connection.commit()
 
 
 def now() -> str:
@@ -231,15 +271,28 @@ def insert_alert(alert: dict) -> None:
             connection.close()
 
 
-def get_declaration(template_id: str, year: int) -> dict | None:
+def get_declaration(template_id: str, year: int, month: int = 0) -> dict | None:
     with _LOCK:
         connection = _connect()
         try:
             row = connection.execute(
-                "SELECT * FROM declarations WHERE template_id = ? AND annee = ?",
-                (template_id, int(year)),
+                "SELECT * FROM declarations WHERE template_id = ? AND annee = ? AND mois = ?",
+                (template_id, int(year), int(month)),
             ).fetchone()
             return _declaration(row) if row else None
+        finally:
+            connection.close()
+
+
+def list_declarations(template_id: str) -> list[dict]:
+    with _LOCK:
+        connection = _connect()
+        try:
+            rows = connection.execute(
+                "SELECT * FROM declarations WHERE template_id = ? ORDER BY annee, mois",
+                (template_id,),
+            ).fetchall()
+            return [_declaration(row) for row in rows]
         finally:
             connection.close()
 
@@ -251,24 +304,30 @@ def save_declaration(draft: dict) -> None:
             connection.execute(
                 """
                 INSERT INTO declarations (
-                    template_id, annee, values_json, status, validated_at, xlsx_name, pdf_name, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(template_id, annee) DO UPDATE SET
+                    template_id, annee, mois, values_json, status, validated_at,
+                    xlsx_name, pdf_name, report_de, reference_fichier, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(template_id, annee, mois) DO UPDATE SET
                     values_json = excluded.values_json,
                     status = excluded.status,
                     validated_at = excluded.validated_at,
                     xlsx_name = excluded.xlsx_name,
                     pdf_name = excluded.pdf_name,
+                    report_de = excluded.report_de,
+                    reference_fichier = excluded.reference_fichier,
                     updated_at = excluded.updated_at
                 """,
                 (
                     draft["template_id"],
                     int(draft["annee"]),
+                    int(draft.get("mois") or 0),
                     json.dumps(draft.get("values") or {}, ensure_ascii=False),
                     draft.get("status") or "brouillon",
                     draft.get("validated_at"),
                     draft.get("xlsx_name"),
                     draft.get("pdf_name"),
+                    draft.get("report_de"),
+                    draft.get("reference_fichier"),
                     now(),
                 ),
             )
@@ -371,14 +430,18 @@ def _document(row: sqlite3.Row) -> dict:
 
 
 def _declaration(row: sqlite3.Row) -> dict:
+    names = set(row.keys())
     return {
         "template_id": row["template_id"],
         "annee": row["annee"],
+        "mois": row["mois"] if "mois" in names else 0,
         "values": json.loads(row["values_json"] or "{}"),
         "status": row["status"],
         "validated_at": row["validated_at"],
         "xlsx_name": row["xlsx_name"],
         "pdf_name": row["pdf_name"],
+        "report_de": row["report_de"] if "report_de" in names else None,
+        "reference_fichier": row["reference_fichier"] if "reference_fichier" in names else None,
     }
 
 

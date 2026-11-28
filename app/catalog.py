@@ -103,7 +103,7 @@ AMELIORATIONS = [
     "La paie, les immobilisations, les dettes, les délais clients et fournisseurs et les pièces alimentent les états.",
     "Un SIG, un tableau de flux et un contrôle de cohérence complètent le modèle à cinq ans.",
     "Chaque pièce (PDF, Word, image) est lue. Un doublon — fichier identique, même facture ou opération déjà saisie — est signalé avec le nom des fichiers et n'est pas comptabilisé.",
-    "Les formulaires DGID (TVA, impôt sur les sociétés, CEL valeur locative et CEL valeur ajoutée) sont remplis en même temps que les pièces. Un formulaire n'est validé que s'il est entièrement renseigné, hors lignes facultatives. Un formulaire déjà finalisé dans un autre système peut être importé ; un doublon est signalé avec le nom du fichier.",
+    "Les formulaires DGID (TVA, impôt sur les sociétés, CEL valeur locative et CEL valeur ajoutée) sont remplis en même temps que les pièces. Les déclarations déjà faites servent de référence. Au mois n, si le mois n-1 n'a aucun mouvement, il reprend les montants du mois n-2. Un formulaire n'est validé que s'il est entièrement renseigné, hors lignes facultatives.",
 ]
 
 
