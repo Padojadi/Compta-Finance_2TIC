@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Compta 2TIC — États financiers</title>
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,680&family=Outfit:wght@380;500;640&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+  <div id="app"><p class="booting">Chargement des états financiers…</p></div>
+  <input id="picker" type="file" multiple hidden accept=".pdf,.doc,.docx,.jpg,.jpeg,.tif,.tiff,.png,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png,image/tiff">
+  <div id="dropmask" class="hidden">Déposez les factures, reçus, chèques et autres pièces</div>
+  <div id="modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title"></div>
+  <script src="/assets/app.js"></script>
+</body>
+</html>

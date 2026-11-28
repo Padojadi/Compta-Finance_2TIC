@@ -1,0 +1,267 @@
+"""Lecture structurée d'une facture, d'un reçu ou d'un chèque déjà transcrit en texte."""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+
+from .numbers import money
+
+MONTHS = {
+    "janvier": 1,
+    "fevrier": 2,
+    "février": 2,
+    "mars": 3,
+    "avril": 4,
+    "mai": 5,
+    "juin": 6,
+    "juillet": 7,
+    "aout": 8,
+    "août": 8,
+    "septembre": 9,
+    "octobre": 10,
+    "novembre": 11,
+    "decembre": 12,
+    "décembre": 12,
+}
+
+ACTIVITIES = [
+    ("telecoms", ("roaming", "ipx", "terminaison", "interconnexion")),
+    ("sms", ("a2p", "sms", "messaging", "messagerie")),
+    ("connectivite", ("fibre", "internet", "connectiv", "bande passante", "liaison")),
+    ("cloud", ("cloud", "datacenter", "data center", "hebergement", "hébergement")),
+    ("cyber", ("cyber", "securite", "sécurité", "soc", "pentest", "pare-feu", "pare feu")),
+    ("it", ("integration", "intégration", "infogerance", "infogérance", "développement", "developpement")),
+    ("conseil", ("conseil", "audit")),
+    ("support", ("maintenance", "support")),
+    ("licences", ("licence", "abonnement", "saas")),
+]
+
+AMOUNT = r"(\d{1,3}(?:[ \u00a0.]\d{3})+(?:,\d{2})?|\d+(?:,\d{2})?)"
+
+
+def fold(value: str) -> str:
+    text = unicodedata.normalize("NFKD", value or "")
+    text = "".join(char for char in text if not unicodedata.combining(char))
+    return text.lower()
+
+
+def parse_amount_token(raw: str) -> float | None:
+    if raw is None:
+        return None
+    token = str(raw).strip().replace("\u00a0", " ").replace(" ", "")
+    if not token or not re.search(r"\d", token):
+        return None
+    if "," in token and "." in token:
+        if token.rfind(",") > token.rfind("."):
+            token = token.replace(".", "").replace(",", ".")
+        else:
+            token = token.replace(",", "")
+    elif "," in token:
+        left, right = token.rsplit(",", 1)
+        token = left.replace(".", "") + "." + right if len(right) <= 2 else token.replace(",", "")
+    elif token.count(".") > 1:
+        token = token.replace(".", "")
+    elif "." in token:
+        left, right = token.rsplit(".", 1)
+        if len(right) == 3 and left.isdigit():
+            token = left + right
+    try:
+        return float(token)
+    except ValueError:
+        return None
+
+
+def _search_amount(text: str, label: str) -> float | None:
+    match = re.search(label + r"[^0-9]{0,40}" + AMOUNT, text, flags=re.IGNORECASE)
+    if not match:
+        return None
+    return parse_amount_token(match.group(1))
+
+
+def _clean_party(value: str | None) -> str:
+    if not value:
+        return ""
+    line = value.strip().splitlines()[0]
+    line = re.split(r"\s{2,}|\||;", line)[0]
+    return line.strip(" -:\t")[:80]
+
+
+def _party_after(text: str, label: str) -> str:
+    match = re.search(label + r"\s*[:\-]?\s*(.+)", text, flags=re.IGNORECASE)
+    return _clean_party(match.group(1) if match else "")
+
+
+def _parse_date(text: str) -> str:
+    headed = re.search(
+        r"date[^0-9]{0,30}(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})",
+        text,
+        flags=re.IGNORECASE,
+    )
+    match = headed or re.search(r"(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})", text)
+    if match:
+        day, month, year = (int(match.group(1)), int(match.group(2)), int(match.group(3)))
+        if year < 100:
+            year += 2000 if year < 70 else 1900
+        if 1 <= day <= 31 and 1 <= month <= 12 and 1990 <= year <= 2200:
+            return f"{year:04d}-{month:02d}-{day:02d}"
+    months = "|".join(sorted(MONTHS, key=len, reverse=True))
+    written = re.search(rf"(\d{{1,2}})\s+({months})\s+(\d{{4}})", fold(text), flags=re.IGNORECASE)
+    if written:
+        day = int(written.group(1))
+        month = MONTHS[written.group(2).lower()]
+        year = int(written.group(3))
+        if 1 <= day <= 31:
+            return f"{year:04d}-{month:02d}-{day:02d}"
+    return ""
+
+
+def _reference(text: str, kind: str) -> str:
+    if kind == "cheque":
+        pattern = r"ch[eè]ques?\s*(?:n[°ºo]|no|num[eé]ro)?\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-\/]{1,30})"
+    else:
+        pattern = r"(?:facture|invoice|re[cç]u|quittance|pi[eè]ce)\s*(?:n[°ºo]|no|num[eé]ro)?\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-\/]{1,40})"
+    match = re.search(pattern, text, flags=re.IGNORECASE)
+    if not match:
+        return ""
+    token = match.group(1).strip(" .,:;")
+    if not re.search(r"\d", token):
+        return ""
+    return token[:40]
+
+
+def _guess_activity(text: str) -> str:
+    folded = fold(text)
+    for activity, words in ACTIVITIES:
+        if any(word in folded for word in words):
+            return activity
+    return "autres"
+
+
+def _guess_nature(text: str) -> str:
+    folded = fold(text)
+    if any(word in folded for word in ("immobilisation", "serveur", "materiel informatique", "matériel informatique", "ordinateur", "switch", "routeur")):
+        return "immobilisation"
+    if any(word in folded for word in ("terminaison", "roaming", "trafic", "interconnexion", "sous-traitance", "sous traitance", "achat de capacite", "achat de capacité")):
+        return "direct"
+    return "externe"
+
+
+def _classify(text: str) -> str:
+    folded = fold(text)
+    if re.search(r"\bcheques?\b", folded):
+        return "cheque"
+    if re.search(r"\brecu\b|\bquittance\b", folded):
+        return "recu"
+    if re.search(r"\bfacture\b|\binvoice\b", folded):
+        return "facture"
+    if re.search(r"\breleve\b", folded):
+        return "releve"
+    return "autre"
+
+
+def _currency(text: str) -> str:
+    folded = fold(text)
+    if re.search(r"\b(eur|euro|euros)\b", folded):
+        return "EUR"
+    if re.search(r"\b(usd|dollar|dollars)\b", folded):
+        return "USD"
+    if re.search(r"\b(xof|fcfa|f cfa|cfa|francs?)\b", folded):
+        return "XOF"
+    return ""
+
+
+def reconcile(ht, tva, ttc, rate: float) -> tuple[int | None, int | None, int | None]:
+    if ht is None and tva is None and ttc is None:
+        return None, None, None
+    if ht is not None and ttc is not None:
+        return money(ht), money(ttc) - money(ht), money(ttc)
+    if ht is not None and tva is not None:
+        return money(ht), money(tva), money(ht) + money(tva)
+    if ttc is not None and tva is not None:
+        return money(ttc) - money(tva), money(tva), money(ttc)
+    if ht is not None:
+        tax = money(float(ht) * rate)
+        return money(ht), tax, money(ht) + tax
+    tax_base = money(float(ttc) / (1 + rate)) if rate else money(ttc)
+    return tax_base, money(ttc) - tax_base, money(ttc)
+
+
+def parse_document(text: str, company_name: str = "", vat_rate: float = 0.18) -> dict:
+    """Retourne un brouillon de pièce. Les montants sont en francs."""
+    source = text or ""
+    kind = _classify(source)
+    currency = _currency(source)
+    ht = _search_amount(source, r"(?:total\s*h\.?\s*t\.?|montant\s*h\.?\s*t\.?|hors\s*taxe)")
+    tva = _search_amount(source, r"(?:montant\s*de\s*la\s*)?tva(?:\s*\(?\s*\d{1,2}(?:[.,]\d+)?\s*%\s*\)?)?")
+    ttc = _search_amount(source, r"(?:total\s*t\.?\s*t\.?\s*c\.?|montant\s*t\.?\s*t\.?\s*c\.?|net\s*[àa]\s*payer|total\s*[àa]\s*payer)")
+    if ttc is None:
+        currency_amount = re.search(AMOUNT + r"\s*(?:fcfa|xof|f\s*cfa)\b", source, flags=re.IGNORECASE)
+        if currency_amount and kind in {"cheque", "recu", "autre", "releve"}:
+            ttc = parse_amount_token(currency_amount.group(1))
+        elif currency_amount and ttc is None and ht is None:
+            ttc = parse_amount_token(currency_amount.group(1))
+    ht_i, tva_i, ttc_i = reconcile(ht, tva, ttc, vat_rate)
+    billed_to = _party_after(source, r"factur[eé]e?\s+[àa]")
+    supplier = _party_after(source, r"fournisseur")
+    client = _party_after(source, r"client")
+    beneficiary = _party_after(source, r"[àa]\s+l['’ ]ordre\s+de") or _party_after(source, r"beneficiaire")
+    received_from = _party_after(source, r"re[cç]u\s+de")
+    company = fold(company_name).strip()
+    billed_fold = fold(billed_to)
+    sens = "a_qualifier"
+    party = supplier or client or billed_to or beneficiary or received_from
+    if kind == "cheque":
+        if company and beneficiary and company in fold(beneficiary):
+            sens = "encaissement"
+            party = _party_after(source, r"(?:tireur|emetteur|émetteur|de la part de)") or "Client"
+        else:
+            sens = "decaissement"
+            party = beneficiary or party
+    elif kind == "recu":
+        if received_from:
+            sens = "encaissement"
+            party = received_from
+        else:
+            sens = "decaissement"
+            party = supplier or party
+    elif kind == "facture":
+        if company and billed_to and company in billed_fold:
+            sens = "fournisseur"
+            party = supplier or "Fournisseur"
+        elif company and billed_to and company not in billed_fold:
+            sens = "client"
+            party = billed_to
+        elif supplier and not client:
+            sens = "fournisseur"
+            party = supplier
+        elif client and not supplier:
+            sens = "client"
+            party = client
+        else:
+            sens = "a_qualifier"
+    invoice_number = "" if kind == "cheque" else _reference(source, "piece")
+    cheque_number = _reference(source, "cheque") if kind == "cheque" else ""
+    confidence = "haute"
+    if ttc_i is None:
+        confidence = "nulle"
+    elif not party or sens == "a_qualifier":
+        confidence = "basse"
+    elif not invoice_number and not cheque_number:
+        confidence = "moyenne"
+    return {
+        "doc_type": kind,
+        "sens": sens,
+        "partie": party,
+        "numero": invoice_number,
+        "numero_cheque": cheque_number,
+        "date": _parse_date(source),
+        "montant_ht": ht_i,
+        "tva": tva_i,
+        "ttc": ttc_i,
+        "devise": currency or "XOF",
+        "activite": _guess_activity(source),
+        "nature": _guess_nature(source),
+        "confiance": confidence,
+        "contrat": _party_after(source, r"(?:contrat|bon de commande)\s*(?:n[°ºo])?"),
+    }

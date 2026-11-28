@@ -1,1 +1,39 @@
-# Compta-Finance_2TIC
+# Compta 2TIC
+
+Application de gestion pour produire les états financiers d'une société de services télécoms, IT et cybersécurité, à partir du modèle Excel joint et d'un formulaire couvrant toutes ses rubriques.
+
+Les pièces (factures, reçus, chèques) se déposent en une fois : PDF, Word, JPEG, TIFF et PNG. Le texte de chaque fichier est lu. Un doublon — fichier identique, même numéro, ou opération déjà saisie — ouvre une alerte qui cite le nom des fichiers et n'est pas comptabilisé.
+
+## Lancer en local
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+# Lecture des images et des PDF scannés :
+# sudo apt install tesseract-ocr tesseract-ocr-fra poppler-utils antiword
+.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8080
+```
+
+Ouvrir http://127.0.0.1:8080. Le bouton **Exemple** charge un jeu de démonstration, clairement indiqué comme tel.
+
+Sans `COMPTA_PASSWORD`, l'application est ouverte. Avant de l'exposer, définissez ce mot de passe : un formulaire de connexion apparaît.
+
+## États produits
+
+Prévisionnel sur cinq ans, réel alimenté par les pièces, et comparatif. Le classeur et le PDF reprennent le compte de résultat, le bilan, les flux, le SIG, le BFR, la paie, les immobilisations, la dette, les clients, les fournisseurs, la fiscalité, les KPI, le budget, les projets et le journal.
+
+Corrections par rapport au classeur d'origine :
+
+- l'impôt utilise le taux d'IS, et non la cellule de TVA ;
+- le bilan est articulé avec le résultat et les flux ; l'écart éventuel reste visible ;
+- la paie, les immobilisations, les dettes et les factures alimentent les états.
+
+## Déploiement
+
+Le script `deploy/deploy.sh` copie l'application et lance `deploy/install.sh` (venv, nginx, systemd). Il lui faut la **clé privée** SSH :
+
+```bash
+SSH_KEY=~/.ssh/id_ed25519 ./deploy/deploy.sh root@195.110.35.45
+```
+
+Un fichier `.pub` ne permet pas d'ouvrir la session. Le mot de passe d'accès est écrit une seule fois dans `/etc/compta-2tic.env` sur le serveur.
