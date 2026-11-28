@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from io import BytesIO
 
-from . import services, store
+from . import declarations, services, store
 
 ROOT = Path(__file__).resolve().parent
 app = FastAPI(title="Compta 2TIC", docs_url=None, redoc_url=None)
@@ -160,6 +160,52 @@ def demo():
 @app.post("/api/reset")
 def reset():
     return services.reset()
+
+
+@app.post("/api/declarations/modeles")
+async def upload_declaration_templates(files: list[UploadFile] = File(...)):
+    uploads = [(item.filename or "formulaire", await item.read()) for item in files]
+    try:
+        declarations.install_templates(uploads)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    return services.snapshot()
+
+
+@app.post("/api/declarations/{template_id}/enregistrer")
+async def save_declaration(template_id: str, request: Request):
+    payload = await request.json()
+    state = store.load_state()
+    statements = services.snapshot()["statements"]
+    try:
+        declarations.enregistrer(state, statements, template_id, payload.get("annee"), payload.get("valeurs") or {})
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    return services.snapshot()
+
+
+@app.post("/api/declarations/{template_id}/valider")
+async def validate_declaration(template_id: str, request: Request):
+    payload = await request.json()
+    state = store.load_state()
+    statements = services.snapshot()["statements"]
+    try:
+        declarations.valider(state, statements, template_id, payload.get("annee"), payload.get("valeurs") or {})
+    except declarations.DeclarationIncomplete as error:
+        return JSONResponse({"detail": error.message, "manquants": error.missing}, status_code=400)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    return services.snapshot()
+
+
+@app.get("/api/declarations/{template_id}/export")
+def export_declaration(template_id: str, annee: int, format: str = "xlsx"):
+    try:
+        path = declarations.export_path(template_id, annee, format)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    media = "application/pdf" if format == "pdf" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    return FileResponse(path, media_type=media, filename=path.name)
 
 
 @app.get("/api/export/xlsx")

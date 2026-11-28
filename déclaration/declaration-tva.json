@@ -1,0 +1,121 @@
+{
+  "id": "tva",
+  "titre": "Déclaration de TVA",
+  "organisme": "Direction générale des impôts et des domaines",
+  "champs": [
+    {
+      "id": "raison_sociale",
+      "label": "Raison sociale",
+      "type": "text",
+      "source": "societe.raison_sociale"
+    },
+    {
+      "id": "forme",
+      "label": "Forme juridique",
+      "type": "text",
+      "source": "societe.forme"
+    },
+    {
+      "id": "ninea",
+      "label": "NINEA",
+      "type": "text",
+      "source": "societe.ninea"
+    },
+    {
+      "id": "rccm",
+      "label": "RCCM",
+      "type": "text",
+      "source": "societe.rccm"
+    },
+    {
+      "id": "adresse",
+      "label": "Adresse",
+      "type": "text",
+      "source": "societe.adresse"
+    },
+    {
+      "id": "ville",
+      "label": "Ville",
+      "type": "text",
+      "source": "societe.ville"
+    },
+    {
+      "id": "exercice",
+      "label": "Exercice",
+      "type": "text",
+      "source": "exercice"
+    },
+    {
+      "id": "devise",
+      "label": "Devise",
+      "type": "text",
+      "source": "devise"
+    },
+    {
+      "id": "ca_ht",
+      "label": "Chiffre d'affaires imposable HT",
+      "type": "money",
+      "source": "ca"
+    },
+    {
+      "id": "taux_tva",
+      "label": "Taux de TVA",
+      "type": "percent",
+      "source": "taux_tva"
+    },
+    {
+      "id": "tva_collectee",
+      "label": "TVA collectée",
+      "type": "money",
+      "source": "tva_collectee"
+    },
+    {
+      "id": "tva_deductible",
+      "label": "TVA déductible",
+      "type": "money",
+      "source": "tva_deductible"
+    },
+    {
+      "id": "tva_nette",
+      "label": "TVA nette à payer",
+      "type": "money",
+      "source": "tva_nette"
+    },
+    {
+      "id": "credit_tva",
+      "label": "Crédit de TVA",
+      "type": "money",
+      "source": "credit_tva"
+    },
+    {
+      "id": "regime",
+      "label": "Régime de TVA",
+      "type": "text",
+      "source": null
+    },
+    {
+      "id": "centre",
+      "label": "Centre des impôts",
+      "type": "text",
+      "source": null
+    },
+    {
+      "id": "date_declaration",
+      "label": "Date de la déclaration",
+      "type": "date",
+      "source": null
+    },
+    {
+      "id": "signataire",
+      "label": "Nom du signataire",
+      "type": "text",
+      "source": null
+    },
+    {
+      "id": "qualite",
+      "label": "Qualité du signataire",
+      "type": "text",
+      "source": null
+    }
+  ]
+}

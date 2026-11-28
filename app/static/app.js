@@ -20,6 +20,7 @@ const NAV = [
   ["previsions", "Prévisions 5 ans"],
   ["projets", "Projets et contrats"],
   ["journal", "Journal comptable"],
+  ["declarations", "Déclarations"],
   ["pieces", "Pièces et alertes"],
 ];
 
@@ -176,6 +177,7 @@ const REGISTERS = {
 let model = null;
 let route = "tableau";
 let dirty = false;
+let declDirty = false;
 let busy = false;
 
 function esc(value) {
@@ -249,7 +251,11 @@ async function api(url, options) {
     error.auth = true;
     throw error;
   }
-  if (!response.ok) throw new Error(payload.detail || "La requête n'a pas abouti.");
+  if (!response.ok) {
+    const error = new Error(typeof payload.detail === "string" ? payload.detail : "La requête n'a pas abouti.");
+    error.manquants = payload.manquants;
+    throw error;
+  }
   return payload;
 }
 function readDom() {
@@ -397,7 +403,7 @@ function renderDashboard() {
   return `
     ${model.state.demo ? `<div class="banner demo">Jeu de démonstration chargé. Les montants servent à lire les états, ils ne sont pas ceux d'une société réelle.</div>` : ""}
     <div class="kpi-grid">${cards}</div>
-    <section class="card"><div class="card-head"><div><h2>Importer les pièces</h2><p>Factures, reçus, chèques, PDF, Word, JPEG, TIFF ou PNG. Plusieurs fichiers partent en une fois. Chaque fichier est lu ; un doublon est signalé avec le nom des fichiers et n'est pas comptabilisé.</p></div></div><button type="button" class="drop" data-action="import"><strong>Choisir des fichiers</strong><span>ou déposez-les n'importe où dans l'écran</span></button></section>
+    <section class="card"><div class="card-head"><div><h2>Importer les pièces</h2><p>Factures, reçus, chèques, PDF, Word, JPEG, TIFF ou PNG. Plusieurs fichiers partent en une fois. Chaque fichier est lu ; un doublon est signalé avec le nom des fichiers et n'est pas comptabilisé. Les formulaires du dossier déclaration sont remplis en même temps.</p></div></div><button type="button" class="drop" data-action="import"><strong>Choisir des fichiers</strong><span>ou déposez-les n'importe où dans l'écran</span></button></section>
     <section class="card"><h2>Contrôles ${year}</h2>${checks}${openAlerts.length ? `<p class="note">${openAlerts.length} alerte(s) de doublon non lue(s). Voir Pièces et alertes.</p>` : ""}</section>
     <section class="card"><h2>Ce que cet état ajoute au modèle</h2><ul class="list">${(model.ameliorations || []).map((item) => `<li>${esc(item)}</li>`).join("")}</ul></section>`;
 }
@@ -520,6 +526,33 @@ function renderRegister(name) {
   const tax = stateKey === "clients" || stateKey === "fournisseurs" ? `<button type="button" class="ghost" data-action="fill-tax" data-collection="${esc(stateKey)}">Calculer la TVA manquante</button>` : "";
   return `<section class="card"><div class="card-head"><div><h2>${esc(config.title)}</h2><p>${esc(config.hint)}</p></div><div class="actions">${tax}<button type="button" class="secondary" data-action="add-row" data-collection="${esc(stateKey)}">Ajouter une ligne</button></div></div><div class="scroll"><table class="sheet editable"><thead><tr>${head}${computedHead}<th></th></tr></thead><tbody>${body}${empty}</tbody></table></div></section>`;
 }
+function declShown(field, value) {
+  if (value == null || value === "") return "";
+  if (field.type === "percent") return String(Math.round(Number(value) * 1000) / 10);
+  if (field.type === "int") return String(Math.round(Number(value)));
+  return String(value);
+}
+function renderDeclarations() {
+  const year = years()[yearIndex()];
+  const forms = model.declarations || [];
+  const intro = `<section class="card"><div class="card-head"><div><h2>Déclarations</h2><p>Les modèles sont dans le dossier déclaration. Chaque import de pièces les remplit en même temps que l'état financier. Enregistrer conserve un brouillon, même incomplet. Valider n'accepte qu'un formulaire entièrement renseigné, puis l'écrit dans le dossier formulaire declarations renseigné, d'où il s'exporte.</p></div><button type="button" class="secondary" data-action="decl-import">Ajouter un formulaire</button></div></section>`;
+  if (!forms.length) return intro + `<section class="card"><p>Aucun formulaire pour le moment.</p></section>`;
+  const cards = forms.map((form) => {
+    const exercise = (form.exercices || {})[String(year)] || { statut: "brouillon", valeurs: {}, manquants: [] };
+    const missing = new Set(exercise.manquants || []);
+    const fields = form.champs.map((field) => {
+      const current = (exercise.valeurs || {})[field.id] || {};
+      const hint = missing.has(field.label) ? "À compléter pour valider." : (current.origine === "pieces" ? "Rempli depuis les pièces et les états." : "");
+      return `<label class="field${missing.has(field.label) ? " missing" : ""}"><span>${esc(field.label)}</span><input data-decl-field="${esc(field.id)}" data-type="${esc(field.type)}" data-empty="keep" type="${field.type === "date" ? "date" : "text"}" value="${esc(declShown(field, current.valeur))}">${hint ? `<small>${esc(hint)}</small>` : ""}</label>`;
+    }).join("");
+    const validated = exercise.statut === "valide";
+    const downloads = validated
+      ? `<a class="ghost" href="/api/declarations/${esc(form.id)}/export?annee=${year}&format=xlsx">Exporter Excel</a><a class="ghost" href="/api/declarations/${esc(form.id)}/export?annee=${year}&format=pdf">Exporter PDF</a>`
+      : "";
+    return `<section class="card" data-declaration="${esc(form.id)}"><div class="card-head"><div><h2>${esc(form.titre)}</h2><p>${esc(form.organisme || "Formulaire")} · ${esc(form.fichier || "")}</p></div><span class="status ${validated ? "importe" : "a_qualifier"}">${validated ? "Validé" : "Brouillon"}</span></div><div class="form-grid">${fields}</div><div class="actions decl-actions">${downloads}<button type="button" class="ghost" data-action="decl-save" data-id="${esc(form.id)}">Enregistrer</button><button type="button" class="primary" data-action="decl-validate" data-id="${esc(form.id)}">Valider</button></div></section>`;
+  }).join("");
+  return intro + cards;
+}
 function renderPieces() {
   const documents = model.documents || [];
   const alerts = model.alerts || [];
@@ -540,6 +573,7 @@ const PAGES = {
   immos: () => renderRegister("immos"), dettes: () => renderRegister("dettes"), clients: () => renderRegister("clients"),
   fournisseurs: () => renderRegister("fournisseurs"), charges: renderCharges, personnel: () => renderRegister("personnel"),
   fiscalite: () => renderRegister("fiscalite"), kpis: renderKpis, budget: renderBudget, previsions: renderPrevisions,
+  declarations: renderDeclarations,
   projets: () => renderRegister("projets"), journal: () => renderRegister("journal"), pieces: renderPieces,
 };
 
@@ -583,9 +617,47 @@ function blankRow(collection) {
   if (collection === "clients") row.activite = model.state.activites[0]?.id || "autres";
   return row;
 }
+async function saveOpenDeclarations() {
+  if (!declDirty) return;
+  const cards = [...document.querySelectorAll("[data-declaration]")];
+  for (const card of cards) {
+    const valeurs = {};
+    card.querySelectorAll("[data-decl-field]").forEach((element) => { valeurs[element.dataset.declField] = cast(element); });
+    model = await api(`/api/declarations/${card.dataset.declaration}/enregistrer`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ annee: years()[yearIndex()], valeurs }),
+    });
+  }
+  declDirty = false;
+}
+async function postDeclaration(templateId, action) {
+  const card = document.querySelector(`[data-declaration="${CSS.escape(templateId)}"]`);
+  const valeurs = {};
+  card.querySelectorAll("[data-decl-field]").forEach((element) => { valeurs[element.dataset.declField] = cast(element); });
+  try {
+    model = await api(`/api/declarations/${templateId}/${action}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ annee: years()[yearIndex()], valeurs }),
+    });
+  } catch (error) {
+    if (error.manquants) {
+      showNotice([{ message: error.message, files: error.manquants }], "Formulaire incomplet");
+      return;
+    }
+    throw error;
+  }
+  declDirty = false;
+  render();
+  toast(action === "valider"
+    ? "Déclaration validée et déposée dans le dossier formulaire declarations renseigné."
+    : "Déclaration enregistrée. La validation attend que chaque champ soit renseigné.");
+}
 async function upload(fileList) {
   const files = [...fileList];
   if (!files.length) return;
+  if (declDirty) await saveOpenDeclarations();
   if (dirty) await persist();
   const body = new FormData();
   files.forEach((file) => body.append("files", file));
@@ -597,7 +669,8 @@ async function upload(fileList) {
   render();
   const notices = [...(payload.new_alerts || []), ...(payload.warnings || [])];
   if (notices.length) showNotice(notices, payload.new_alerts?.length ? "Doublon détecté" : "Lecture des pièces");
-  else toast(`${files.length} fichier${files.length > 1 ? "s" : ""} pris en compte.`);
+  else toast(`${files.length} fichier${files.length > 1 ? "s" : ""} pris en compte. Les déclarations ont été mises à jour.`);
+  if (notices.length) toast("Les déclarations ont été mises à jour à partir des pièces.");
 }
 async function onClick(event) {
   const button = event.target.closest("[data-action]");
@@ -608,15 +681,19 @@ async function onClick(event) {
   if (action === "nav") {
     if (button.dataset.route === route) return;
     busy = true;
-    try { if (dirty) await persist(); route = button.dataset.route; history.replaceState(null, "", `#${route}`); render(); }
+    try { await saveOpenDeclarations(); if (dirty) await persist(); route = button.dataset.route; history.replaceState(null, "", `#${route}`); render(); }
     catch (error) { if (!error.auth) toast(error.message); }
     finally { busy = false; }
     return;
   }
   busy = true;
   try {
-    if (action === "save") await persist();
-    else if (action === "mode" || action === "year" || action === "portee") {
+    if (action === "save") { await saveOpenDeclarations(); await persist(); }
+    else if (action === "decl-import") { document.getElementById("declaration-picker").click(); }
+    else if (action === "decl-save" || action === "decl-validate") {
+      await postDeclaration(button.dataset.id, action === "decl-save" ? "enregistrer" : "valider");
+    } else if (action === "mode" || action === "year" || action === "portee") {
+      await saveOpenDeclarations();
       readDom();
       if (action === "mode") model.state.affichage.mode = button.dataset.mode;
       if (action === "year") model.state.affichage.annee = Number(button.dataset.year);
@@ -711,7 +788,29 @@ async function onClick(event) {
 }
 function wire() {
   document.body.addEventListener("click", onClick);
-  document.body.addEventListener("input", (event) => { if (event.target.matches("input, select, textarea")) markDirty(); });
+  document.body.addEventListener("input", (event) => {
+    if (event.target.matches("[data-decl-field]")) { declDirty = true; return; }
+    if (event.target.matches("input, select, textarea")) markDirty();
+  });
+  document.getElementById("declaration-picker").addEventListener("change", async (event) => {
+    const files = [...event.target.files];
+    event.target.value = "";
+    if (!files.length) return;
+    const body = new FormData();
+    files.forEach((file) => body.append("files", file));
+    busy = true;
+    try {
+      model = await api("/api/declarations/modeles", { method: "POST", body });
+      declDirty = false;
+      route = "declarations";
+      render();
+      toast(`${files.length} formulaire${files.length > 1 ? "s" : ""} ajouté${files.length > 1 ? "s" : ""} au dossier déclaration.`);
+    } catch (error) {
+      if (!error.auth) toast(error.message);
+    } finally {
+      busy = false;
+    }
+  });
   document.getElementById("picker").addEventListener("change", async (event) => {
     const files = [...event.target.files];
     event.target.value = "";
@@ -730,7 +829,7 @@ function wire() {
   });
   mask.addEventListener("dragleave", () => mask.classList.add("hidden"));
   window.addEventListener("keydown", (event) => { if (event.key === "Escape") closeModal(); });
-  window.addEventListener("beforeunload", (event) => { if (dirty) { event.preventDefault(); event.returnValue = ""; } });
+  window.addEventListener("beforeunload", (event) => { if (dirty || declDirty) { event.preventDefault(); event.returnValue = ""; } });
   window.addEventListener("hashchange", () => {
     const next = location.hash.replace("#", "");
     if (NAV.some(([id]) => id === next) && next !== route) onClick({ target: { closest: () => ({ dataset: { action: "nav", route: next } }) } });

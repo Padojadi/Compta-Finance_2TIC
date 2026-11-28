@@ -1,0 +1,187 @@
+{
+  "id": "liasse",
+  "titre": "Déclaration annuelle de résultat",
+  "organisme": "Liasse fiscale — compte de résultat et bilan",
+  "champs": [
+    {
+      "id": "raison_sociale",
+      "label": "Raison sociale",
+      "type": "text",
+      "source": "societe.raison_sociale"
+    },
+    {
+      "id": "forme",
+      "label": "Forme juridique",
+      "type": "text",
+      "source": "societe.forme"
+    },
+    {
+      "id": "ninea",
+      "label": "NINEA",
+      "type": "text",
+      "source": "societe.ninea"
+    },
+    {
+      "id": "rccm",
+      "label": "RCCM",
+      "type": "text",
+      "source": "societe.rccm"
+    },
+    {
+      "id": "adresse",
+      "label": "Adresse",
+      "type": "text",
+      "source": "societe.adresse"
+    },
+    {
+      "id": "ville",
+      "label": "Ville",
+      "type": "text",
+      "source": "societe.ville"
+    },
+    {
+      "id": "exercice",
+      "label": "Exercice",
+      "type": "text",
+      "source": "exercice"
+    },
+    {
+      "id": "devise",
+      "label": "Devise",
+      "type": "text",
+      "source": "devise"
+    },
+    {
+      "id": "ca",
+      "label": "Chiffre d'affaires",
+      "type": "money",
+      "source": "ca"
+    },
+    {
+      "id": "couts_directs",
+      "label": "Coûts directs",
+      "type": "money",
+      "source": "couts_directs"
+    },
+    {
+      "id": "personnel",
+      "label": "Charges de personnel",
+      "type": "money",
+      "source": "personnel"
+    },
+    {
+      "id": "autres_charges",
+      "label": "Autres charges opérationnelles",
+      "type": "money",
+      "source": "autres_charges"
+    },
+    {
+      "id": "dotations",
+      "label": "Dotations aux amortissements",
+      "type": "money",
+      "source": "dotations"
+    },
+    {
+      "id": "charges_financieres",
+      "label": "Charges financières",
+      "type": "money",
+      "source": "charges_financieres"
+    },
+    {
+      "id": "resultat_avant_impot",
+      "label": "Résultat avant impôt",
+      "type": "money",
+      "source": "resultat_avant_impot"
+    },
+    {
+      "id": "impot",
+      "label": "Impôt sur les sociétés",
+      "type": "money",
+      "source": "impot"
+    },
+    {
+      "id": "resultat_net",
+      "label": "Résultat net",
+      "type": "money",
+      "source": "resultat_net"
+    },
+    {
+      "id": "immobilisations",
+      "label": "Immobilisations nettes",
+      "type": "money",
+      "source": "immobilisations_nettes"
+    },
+    {
+      "id": "stocks",
+      "label": "Stocks",
+      "type": "money",
+      "source": "stocks"
+    },
+    {
+      "id": "creances",
+      "label": "Créances clients",
+      "type": "money",
+      "source": "creances_clients"
+    },
+    {
+      "id": "tresorerie",
+      "label": "Trésorerie",
+      "type": "money",
+      "source": "tresorerie"
+    },
+    {
+      "id": "total_actif",
+      "label": "Total actif",
+      "type": "money",
+      "source": "total_actif"
+    },
+    {
+      "id": "capital",
+      "label": "Capital",
+      "type": "money",
+      "source": "capital"
+    },
+    {
+      "id": "dettes_financieres",
+      "label": "Dettes financières",
+      "type": "money",
+      "source": "dettes_financieres"
+    },
+    {
+      "id": "fournisseurs",
+      "label": "Dettes fournisseurs",
+      "type": "money",
+      "source": "fournisseurs"
+    },
+    {
+      "id": "dettes_fiscales",
+      "label": "Dettes fiscales et sociales",
+      "type": "money",
+      "source": "dettes_fiscales"
+    },
+    {
+      "id": "total_passif",
+      "label": "Total passif",
+      "type": "money",
+      "source": "total_passif"
+    },
+    {
+      "id": "date_declaration",
+      "label": "Date de la déclaration",
+      "type": "date",
+      "source": null
+    },
+    {
+      "id": "signataire",
+      "label": "Nom du signataire",
+      "type": "text",
+      "source": null
+    },
+    {
+      "id": "qualite",
+      "label": "Qualité du signataire",
+      "type": "text",
+      "source": null
+    }
+  ]
+}

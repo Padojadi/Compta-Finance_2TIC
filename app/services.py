@@ -11,7 +11,7 @@ from .engine import build_statements
 from .extract import ExtractError, extract_text
 from .numbers import money
 from .parser import parse_document
-from . import store
+from . import declarations, store
 
 
 def new_id() -> str:
@@ -20,13 +20,16 @@ def new_id() -> str:
 
 def snapshot() -> dict:
     state = store.load_state()
+    statements = build_statements(state)
+    declarations.sync(state, statements)
     documents = [_public_document(item) for item in store.list_documents()]
     alerts = store.list_alerts()
     return {
         "state": state,
-        "statements": build_statements(state),
+        "statements": statements,
         "documents": documents,
         "alerts": alerts,
+        "declarations": declarations.public_list(state, statements),
         "ameliorations": AMELIORATIONS,
     }
 
@@ -38,6 +41,7 @@ def save(payload: dict) -> dict:
 
 def reset() -> dict:
     store.reset_database()
+    declarations.clear_filled()
     store.save_state(normalize_state(None))
     return snapshot()
 
@@ -150,6 +154,7 @@ def load_demo() -> dict:
     ]
     state["affichage"] = {"mode": "compare", "annee": 0, "portee": "cinq"}
     store.reset_database()
+    declarations.clear_filled()
     store.save_state(state)
     return snapshot()
 

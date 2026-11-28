@@ -1,0 +1,85 @@
+{
+  "id": "salaires",
+  "titre": "Déclaration des traitements, salaires et cotisations",
+  "organisme": "Organismes sociaux et administration fiscale",
+  "champs": [
+    {
+      "id": "raison_sociale",
+      "label": "Raison sociale",
+      "type": "text",
+      "source": "societe.raison_sociale"
+    },
+    {
+      "id": "ninea",
+      "label": "NINEA",
+      "type": "text",
+      "source": "societe.ninea"
+    },
+    {
+      "id": "adresse",
+      "label": "Adresse",
+      "type": "text",
+      "source": "societe.adresse"
+    },
+    {
+      "id": "ville",
+      "label": "Ville",
+      "type": "text",
+      "source": "societe.ville"
+    },
+    {
+      "id": "exercice",
+      "label": "Exercice",
+      "type": "text",
+      "source": "exercice"
+    },
+    {
+      "id": "effectif",
+      "label": "Effectif",
+      "type": "int",
+      "source": "effectif"
+    },
+    {
+      "id": "masse_salariale",
+      "label": "Masse salariale brute",
+      "type": "money",
+      "source": "masse_salariale"
+    },
+    {
+      "id": "cotisations",
+      "label": "Cotisations sociales",
+      "type": "money",
+      "source": "cotisations"
+    },
+    {
+      "id": "personnel",
+      "label": "Charges de personnel",
+      "type": "money",
+      "source": "personnel"
+    },
+    {
+      "id": "centre",
+      "label": "Centre de dépôt",
+      "type": "text",
+      "source": null
+    },
+    {
+      "id": "date_declaration",
+      "label": "Date de la déclaration",
+      "type": "date",
+      "source": null
+    },
+    {
+      "id": "signataire",
+      "label": "Nom du signataire",
+      "type": "text",
+      "source": null
+    },
+    {
+      "id": "qualite",
+      "label": "Qualité du signataire",
+      "type": "text",
+      "source": null
+    }
+  ]
+}

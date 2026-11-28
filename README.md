@@ -4,6 +4,8 @@ Application de gestion pour produire les états financiers d'une société de se
 
 Les pièces (factures, reçus, chèques) se déposent en une fois : PDF, Word, JPEG, TIFF et PNG. Le texte de chaque fichier est lu. Un doublon — fichier identique, même numéro, ou opération déjà saisie — ouvre une alerte qui cite le nom des fichiers et n'est pas comptabilisé.
 
+Le dossier `déclaration` contient les formulaires (TVA, impôt sur les sociétés, salaires, liasse annuelle). D'autres modèles PDF, Word, Excel, JSON ou images peuvent y être ajoutés par le bouton **Ajouter un formulaire**. L'import des pièces les renseigne en même temps que les états. **Enregistrer** garde un brouillon. **Valider** n'accepte qu'un formulaire entièrement renseigné et le dépose dans `formulaire declarations renseigné`, d'où l'export Excel et PDF est possible.
+
 ## Lancer en local
 
 ```bash

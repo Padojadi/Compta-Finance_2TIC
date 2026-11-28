@@ -1,5 +1,7 @@
 import os
 import tempfile
 
-os.environ["COMPTA_DATA"] = tempfile.mkdtemp(prefix="compta-2tic-")
+_root = tempfile.mkdtemp(prefix="compta-2tic-")
+os.environ["COMPTA_ROOT"] = _root
+os.environ["COMPTA_DATA"] = os.path.join(_root, "data")
 os.environ["COMPTA_PASSWORD"] = ""

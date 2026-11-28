@@ -88,6 +88,8 @@ h1, h2, h3, .brand strong { font-family: var(--serif); font-weight: 560; letter-
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field span, .sheet th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 640; }
 .field small { color: var(--muted); }
+.field.missing input { border-color: var(--clay); background: #fff6f2; }
+.decl-actions { margin-top: 16px; }
 input, select, textarea {
   background: white; border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; width: 100%;
 }

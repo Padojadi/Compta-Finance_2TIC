@@ -53,6 +53,17 @@ def _connect() -> sqlite3.Connection:
             document_id TEXT,
             acknowledged INTEGER NOT NULL DEFAULT 0
         );
+        CREATE TABLE IF NOT EXISTS declarations (
+            template_id TEXT NOT NULL,
+            annee INTEGER NOT NULL,
+            values_json TEXT NOT NULL,
+            status TEXT NOT NULL,
+            validated_at TEXT,
+            xlsx_name TEXT,
+            pdf_name TEXT,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (template_id, annee)
+        );
         """
     )
     return connection
@@ -213,6 +224,52 @@ def insert_alert(alert: dict) -> None:
             connection.close()
 
 
+def get_declaration(template_id: str, year: int) -> dict | None:
+    with _LOCK:
+        connection = _connect()
+        try:
+            row = connection.execute(
+                "SELECT * FROM declarations WHERE template_id = ? AND annee = ?",
+                (template_id, int(year)),
+            ).fetchone()
+            return _declaration(row) if row else None
+        finally:
+            connection.close()
+
+
+def save_declaration(draft: dict) -> None:
+    with _LOCK:
+        connection = _connect()
+        try:
+            connection.execute(
+                """
+                INSERT INTO declarations (
+                    template_id, annee, values_json, status, validated_at, xlsx_name, pdf_name, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(template_id, annee) DO UPDATE SET
+                    values_json = excluded.values_json,
+                    status = excluded.status,
+                    validated_at = excluded.validated_at,
+                    xlsx_name = excluded.xlsx_name,
+                    pdf_name = excluded.pdf_name,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    draft["template_id"],
+                    int(draft["annee"]),
+                    json.dumps(draft.get("values") or {}, ensure_ascii=False),
+                    draft.get("status") or "brouillon",
+                    draft.get("validated_at"),
+                    draft.get("xlsx_name"),
+                    draft.get("pdf_name"),
+                    now(),
+                ),
+            )
+            connection.commit()
+        finally:
+            connection.close()
+
+
 def acknowledge_alert(alert_id: str) -> None:
     with _LOCK:
         connection = _connect()
@@ -229,6 +286,7 @@ def reset_database() -> None:
         try:
             connection.execute("DELETE FROM documents")
             connection.execute("DELETE FROM alerts")
+            connection.execute("DELETE FROM declarations")
             connection.execute("DELETE FROM snapshot")
             connection.commit()
         finally:
@@ -255,6 +313,18 @@ def _document(row: sqlite3.Row) -> dict:
         "extracted": extracted,
         "raw_text": row["raw_text"] or "",
         "created_at": row["created_at"],
+    }
+
+
+def _declaration(row: sqlite3.Row) -> dict:
+    return {
+        "template_id": row["template_id"],
+        "annee": row["annee"],
+        "values": json.loads(row["values_json"] or "{}"),
+        "status": row["status"],
+        "validated_at": row["validated_at"],
+        "xlsx_name": row["xlsx_name"],
+        "pdf_name": row["pdf_name"],
     }
 
 
