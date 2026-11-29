@@ -186,6 +186,29 @@ def _guess_nature(text: str) -> str:
     return "externe"
 
 
+def _ours(name: str, company: str) -> bool:
+    """La société, ou Paul Diouf lorsqu'une pièce est établie à son nom."""
+    folded_name = fold(name)
+    if not folded_name:
+        return False
+    folded_company = fold(company)
+    if folded_company and (folded_company in folded_name or folded_name in folded_company):
+        return True
+    compact = folded_name.replace(" ", "")
+    if "2tic" in compact:
+        return True
+    words = set(folded_name.split())
+    return "paul" in words and "diouf" in words
+
+
+def _flux(sens: str) -> str:
+    if sens in {"client", "encaissement"}:
+        return "recette"
+    if sens in {"fournisseur", "decaissement", "immobilisation"}:
+        return "depense"
+    return ""
+
+
 def _classify(text: str) -> str:
     folded = fold(text)
     if re.search(r"\bcheques?\b", folded):
@@ -320,25 +343,24 @@ def parse_document(text: str, company_name: str = "", vat_rate: float = 0.18) ->
     billed_fold = fold(billed_to)
     sens = "a_qualifier"
     party = supplier or client or billed_to or beneficiary or received_from
+    named_for = _party_after(source, r"au nom de")
+    paid_to = _party_after(source, r"(?:paiement|versement|virement|r[eè]glement)\s+[àa]")
     if kind == "cheque":
-        if company and beneficiary and company in fold(beneficiary):
+        if _ours(beneficiary, company):
             sens = "encaissement"
-            party = _party_after(source, r"(?:tireur|emetteur|émetteur|de la part de)") or "Client"
+            party = _party_after(source, r"(?:tireur|emetteur|émetteur|de la part de)") or named_for or "Client"
         else:
             sens = "decaissement"
             party = beneficiary or party
     elif kind == "recu":
-        if received_from:
+        if received_from or named_for:
             sens = "encaissement"
-            party = received_from
+            party = received_from or named_for
         else:
             sens = "decaissement"
-            party = supplier or party
+            party = supplier or billed_to or party
     elif kind == "facture":
-        if company and client and company in fold(client):
-            sens = "fournisseur"
-            party = supplier or "Fournisseur"
-        elif company and billed_to and company in billed_fold:
+        if _ours(client, company) or _ours(billed_to, company):
             sens = "fournisseur"
             party = supplier or "Fournisseur"
         elif company and billed_to and company not in billed_fold:
@@ -352,6 +374,9 @@ def parse_document(text: str, company_name: str = "", vat_rate: float = 0.18) ->
             party = client
         else:
             sens = "a_qualifier"
+    if paid_to and _ours(paid_to, company) and sens != "fournisseur":
+        sens = "encaissement"
+        party = "2TIC"
     issuer = ""
     if "ligne web services" in folded:
         issuer = "Ligne Web Services"
@@ -389,6 +414,7 @@ def parse_document(text: str, company_name: str = "", vat_rate: float = 0.18) ->
     return {
         "doc_type": kind,
         "sens": sens,
+        "flux": _flux(sens),
         "partie": party,
         "numero": invoice_number,
         "numero_cheque": cheque_number,

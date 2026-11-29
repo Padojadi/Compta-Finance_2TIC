@@ -7,7 +7,7 @@ import os
 import secrets
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from io import BytesIO
@@ -99,12 +99,12 @@ async def put_state(request: Request):
 
 
 @app.post("/api/import")
-async def import_documents(files: list[UploadFile] = File(...)):
+async def import_documents(files: list[UploadFile] = File(...), voie: str = Form("general")):
     uploads = []
     for item in files:
         uploads.append((item.filename or "piece", await item.read()))
     try:
-        return services.import_files(uploads)
+        return services.import_files(uploads, voie)
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
 

@@ -132,6 +132,9 @@ a.ghost { display: inline-flex; align-items: center; }
 .list { margin: 8px 0 0; padding-left: 18px; }
 .list li { margin: 6px 0; }
 
+.lanes { display: flex; gap: 10px; flex-wrap: wrap; width: 100%; margin: 8px 0 4px; }
+.lanes .drop { flex: 1 1 200px; }
+.top-actions .lanes { width: auto; margin: 0; }
 .drop {
   width: 100%; text-align: left; border: 1.5px dashed var(--gold); background: #fff8ee;
   border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 4px;

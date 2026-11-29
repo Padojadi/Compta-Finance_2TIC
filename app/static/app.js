@@ -437,7 +437,7 @@ function renderDashboard() {
   return `
     ${model.state.demo ? `<div class="banner demo">Jeu de démonstration chargé. Les montants servent à lire les états, ils ne sont pas ceux d'une société réelle.</div>` : ""}
     <div class="kpi-grid">${cards}</div>
-    <section class="card"><div class="card-head"><div><h2>Importer les pièces</h2><p>Factures, reçus, chèques, PDF, Word, JPEG, TIFF ou PNG. Plusieurs fichiers partent en une fois. Chaque fichier est lu ; un doublon est signalé avec le nom des fichiers et n'est pas comptabilisé. Les formulaires du dossier déclaration sont remplis en même temps.</p></div></div><button type="button" class="drop" data-action="import"><strong>Choisir des fichiers</strong><span>ou déposez-les n'importe où dans l'écran</span></button></section>
+    <section class="card"><div class="card-head"><div><h2>Importer les pièces</h2><p>PDF, Word, JPEG, JPG, PNG, TIFF et scans. Plusieurs fichiers partent en une fois. Le contenu décide s'il s'agit d'une recette ou d'une dépense. Général accepte les deux. Un doublon est signalé avec le nom des fichiers et n'est pas comptabilisé.</p></div></div>${importLanes(false)}</section>
     <section class="card"><h2>Contrôles ${year}</h2>${checks}${openAlerts.length ? `<p class="note">${openAlerts.length} alerte(s) de doublon non lue(s). Voir Pièces et alertes.</p>` : ""}</section>
     <section class="card"><h2>Ce que cet état ajoute au modèle</h2><ul class="list">${(model.ameliorations || []).map((item) => `<li>${esc(item)}</li>`).join("")}</ul></section>`;
 }
@@ -633,15 +633,16 @@ function renderPieces() {
     const qualify = document.status === "a_qualifier" || document.status === "devise" ? `<div class="actions">${["client", "Facture client", "fournisseur", "Facture fournisseur", "immobilisation", "Immobilisation", "encaissement", "Encaissement", "decaissement", "Décaissement"].reduce((html, item, index, all) => index % 2 ? html : html + `<button type="button" class="ghost" data-action="qualify" data-id="${esc(document.id)}" data-sens="${esc(item)}">${esc(all[index + 1])}</button>`, "")}</div>` : "";
     const force = document.status === "doublon" ? `<button type="button" class="secondary" data-action="force" data-id="${esc(document.id)}">Comptabiliser malgré l'alerte</button>` : "";
     const origin = extracted.devise_origine ? ` · ${extracted.montant_origine} ${esc(extracted.devise_origine)}` : "";
+    const flux = extracted.flux === "recette" ? "Recette" : extracted.flux === "depense" ? "Dépense" : "";
     const amount = extracted.ttc == null
       ? ""
       : extracted.devise_origine || !extracted.devise || extracted.devise === "XOF"
         ? ` · ${money(extracted.ttc)} XOF`
         : ` · ${extracted.ttc} ${esc(extracted.devise)}`;
-    return `<article class="piece"><div><strong>${esc(document.filename)}</strong> <span class="status ${esc(document.status)}">${esc(statusLabel[document.status] || document.status)}</span><div class="note">${esc(extracted.partie || "")} ${extracted.numero ? "· " + esc(extracted.numero) : ""}${amount}${origin}</div>${document.excerpt ? `<pre>${esc(document.excerpt)}</pre>` : ""}${qualify}</div><div class="actions"><a class="ghost" href="/api/documents/${esc(document.id)}/file">Télécharger</a>${force}<button type="button" class="danger" data-action="delete-doc" data-id="${esc(document.id)}">Supprimer</button></div></article>`;
+    return `<article class="piece"><div><strong>${esc(document.filename)}</strong> <span class="status ${esc(document.status)}">${esc(statusLabel[document.status] || document.status)}</span><div class="note">${flux ? esc(flux) + " · " : ""}${esc(extracted.partie || "")} ${extracted.numero ? "· " + esc(extracted.numero) : ""}${amount}${origin}</div>${document.excerpt ? `<pre>${esc(document.excerpt)}</pre>` : ""}${qualify}</div><div class="actions"><a class="ghost" href="/api/documents/${esc(document.id)}/file">Télécharger</a>${force}<button type="button" class="danger" data-action="delete-doc" data-id="${esc(document.id)}">Supprimer</button></div></article>`;
   }).join("") : "<p>Aucune pièce importée.</p>";
   const alertCards = alerts.length ? alerts.map((alert) => `<article class="banner ${alert.acknowledged ? "" : "alert"}"><div>${esc(alert.message)}</div><div class="files">${(alert.files || []).map((name) => `<span>${esc(name)}</span>`).join("")}</div>${alert.acknowledged ? "" : `<button type="button" class="ghost" data-action="ack" data-id="${esc(alert.id)}">Marquer comme lue</button>`}</article>`).join("") : "<p>Aucune alerte de doublon.</p>";
-  return `<section class="card"><div class="card-head"><div><h2>Pièces</h2><p>Le contenu de chaque fichier est lu. Un fichier identique, une même facture ou une opération déjà saisie déclenche une alerte et n'entre pas dans les états.</p></div><button type="button" class="primary" data-action="import">Importer des pièces</button></div>${cards}</section><section class="card"><h2>Alertes de doublon</h2>${alertCards}</section>`;
+  return `<section class="card"><div class="card-head"><div><h2>Pièces</h2><p>Le contenu de chaque fichier est lu. Général accepte recettes et dépenses. Recettes et Dépenses refusent l'autre sens. Un fichier identique, une même facture ou une opération déjà saisie déclenche une alerte et n'entre pas dans les états.</p></div></div>${importLanes(true)}${cards}</section><section class="card"><h2>Alertes de doublon</h2>${alertCards}</section>`;
 }
 
 const PAGES = {
@@ -664,7 +665,7 @@ function shell() {
   const activeMonth = selectedMonth();
   const monthPills = monthLabels.map((label, index) => `<button type="button" class="pill ${activeMonth === index ? "on" : ""}" data-action="month" data-month="${index}">${label}</button>`).join("");
   const portee = model.state.affichage.portee === "cinq" ? "annee" : "cinq";
-  return `<div class="shell"><aside class="sidebar"><div class="brand"><span class="mark"><i></i></span><div><strong>2TIC</strong><span>États financiers</span></div></div><nav class="nav">${links}</nav><div class="foot">Brouillon de gestion · ${esc(hypothesis.devise)} · non certifié</div></aside><div class="workspace"><header class="topbar"><div><h1>${esc(society.raison_sociale || "Société")}</h1><p>${esc(society.secteur || "")} · exercices ${years()[0]}–${years()[4]}</p></div><div class="top-actions no-print"><button type="button" class="primary ${dirty ? "dirty" : ""}" data-action="save">${dirty ? "Enregistrer" : "Enregistré"}</button><button type="button" class="secondary" data-action="import">Importer des pièces</button><a class="ghost" href="/api/export/xlsx">Excel</a><a class="ghost" href="/api/export/pdf">PDF</a></div></header><div class="view"><div class="actions no-print">${modes}${yearPills}${monthPills}<button type="button" class="pill" data-action="portee" data-portee="${portee}">${model.state.affichage.portee === "cinq" ? "Vue 5 ans" : "Vue annuelle"}</button><button type="button" class="ghost" data-action="demo">Exemple</button><button type="button" class="ghost" data-action="reset">Réinitialiser</button></div>${dirty ? `<div class="banner dirty">Modifications non enregistrées.</div>` : ""}<div id="view">${(PAGES[route] || renderDashboard)()}</div></div></div></div>`;
+  return `<div class="shell"><aside class="sidebar"><div class="brand"><span class="mark"><i></i></span><div><strong>2TIC</strong><span>États financiers</span></div></div><nav class="nav">${links}</nav><div class="foot">Brouillon de gestion · ${esc(hypothesis.devise)} · non certifié</div></aside><div class="workspace"><header class="topbar"><div><h1>${esc(society.raison_sociale || "Société")}</h1><p>${esc(society.secteur || "")} · exercices ${years()[0]}–${years()[4]}</p></div><div class="top-actions no-print"><button type="button" class="primary ${dirty ? "dirty" : ""}" data-action="save">${dirty ? "Enregistrer" : "Enregistré"}</button>${importLanes(true)}<a class="ghost" href="/api/export/xlsx">Excel</a><a class="ghost" href="/api/export/pdf">PDF</a></div></header><div class="view"><div class="actions no-print">${modes}${yearPills}${monthPills}<button type="button" class="pill" data-action="portee" data-portee="${portee}">${model.state.affichage.portee === "cinq" ? "Vue 5 ans" : "Vue annuelle"}</button><button type="button" class="ghost" data-action="demo">Exemple</button><button type="button" class="ghost" data-action="reset">Réinitialiser</button></div>${dirty ? `<div class="banner dirty">Modifications non enregistrées.</div>` : ""}<div id="view">${(PAGES[route] || renderDashboard)()}</div></div></div></div>`;
 }
 function render() {
   document.getElementById("app").innerHTML = shell();
@@ -734,12 +735,27 @@ async function postDeclaration(templateId, action) {
     ? "Déclaration validée et déposée dans le dossier formulaire declarations renseigné."
     : "Déclaration enregistrée. La validation attend que chaque champ soit renseigné.");
 }
-async function upload(fileList) {
+let importVoie = "general";
+
+function importLanes(compact) {
+  const lanes = [
+    ["general", "Général (tout)", "Recettes et dépenses. Le contenu de chaque fichier décide."],
+    ["recette", "Recettes", "Chèques, paiements à 2TIC, reçus au nom de Paul Diouf ou d'un autre nom."],
+    ["depense", "Dépenses", "Factures et paiements fournisseurs uniquement."],
+  ];
+  if (compact) {
+    return `<div class="lanes">${lanes.map(([voie, label]) => `<button type="button" class="secondary" data-action="import" data-voie="${voie}">${label}</button>`).join("")}</div>`;
+  }
+  return `<div class="lanes">${lanes.map(([voie, label, hint]) => `<button type="button" class="drop" data-action="import" data-voie="${voie}"><strong>${label}</strong><span>${hint}</span></button>`).join("")}</div>`;
+}
+
+async function upload(fileList, voie) {
   const files = [...fileList];
   if (!files.length) return;
   if (declDirty) await saveOpenDeclarations();
   if (dirty) await persist();
   const body = new FormData();
+  body.append("voie", voie || "general");
   files.forEach((file) => body.append("files", file));
   toast(`Lecture de ${files.length} fichier${files.length > 1 ? "s" : ""}…`);
   const payload = await api("/api/import", { method: "POST", body });
@@ -762,7 +778,7 @@ async function onClick(event) {
     render();
     return;
   }
-  if (action === "import") { document.getElementById("picker").click(); return; }
+  if (action === "import") { importVoie = button.dataset.voie || "general"; document.getElementById("picker").click(); return; }
   if (action === "nav") {
     if (button.dataset.route === route) return;
     busy = true;
@@ -923,7 +939,7 @@ function wire() {
     event.target.value = "";
     if (!files.length) return;
     busy = true;
-    try { await upload(files); } catch (error) { if (!error.auth) toast(error.message); } finally { busy = false; }
+    try { await upload(files, importVoie); } catch (error) { if (!error.auth) toast(error.message); } finally { busy = false; }
   });
   const mask = document.getElementById("dropmask");
   window.addEventListener("dragover", (event) => { event.preventDefault(); mask.classList.remove("hidden"); });
@@ -932,7 +948,7 @@ function wire() {
     mask.classList.add("hidden");
     if (!event.dataTransfer?.files?.length) return;
     busy = true;
-    try { await upload(event.dataTransfer.files); } catch (error) { if (!error.auth) toast(error.message); } finally { busy = false; }
+    try { await upload(event.dataTransfer.files, "general"); } catch (error) { if (!error.auth) toast(error.message); } finally { busy = false; }
   });
   mask.addEventListener("dragleave", () => mask.classList.add("hidden"));
   window.addEventListener("keydown", (event) => { if (event.key === "Escape") closeModal(); });

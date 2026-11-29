@@ -174,18 +174,20 @@ def load_demo() -> dict:
     return snapshot()
 
 
-def import_files(uploads: list[tuple[str, bytes]]) -> dict:
+def import_files(uploads: list[tuple[str, bytes]], voie: str = "general") -> dict:
     if not uploads:
         raise ValueError("Aucun fichier reçu.")
     if len(uploads) > 25:
         raise ValueError("25 fichiers au maximum par envoi.")
+    if voie not in {"general", "recette", "depense"}:
+        raise ValueError("Choisissez Général, Recettes ou Dépenses.")
     state = store.load_state()
     company = state["societe"]["raison_sociale"]
     rate = state["hypotheses"]["tva"]
     priors = _priors(state, store.list_documents())
     imported, alerts, warnings = [], [], []
     for filename, payload in uploads:
-        outcome = _import_one(state, priors, filename, payload, company, rate)
+        outcome = _import_one(state, priors, filename, payload, company, rate, voie)
         imported.append(outcome["row"])
         alerts.extend(outcome["alerts"])
         warnings.extend(outcome["warnings"])
@@ -268,7 +270,7 @@ def remove_document(document_id: str) -> dict:
     return snapshot()
 
 
-def _import_one(state, priors, filename, payload, company, rate) -> dict:
+def _import_one(state, priors, filename, payload, company, rate, voie: str = "general") -> dict:
     safe_name = Path(filename or "piece").name
     try:
         extracted = extract_text(safe_name, payload)
@@ -322,6 +324,26 @@ def _import_one(state, priors, filename, payload, company, rate) -> dict:
         duplicate["id"] = new_id()
         store.insert_alert(duplicate)
         alerts.append(duplicate)
+    elif voie in {"recette", "depense"} and parsed.get("flux") != voie:
+        document["status"] = "rejete"
+        flux = parsed.get("flux") or ""
+        if voie == "recette" and flux == "depense":
+            message = (
+                f"Le fichier « {safe_name} » est une dépense. "
+                "Le bouton Recettes n'accepte que des recettes. Il n'a pas été comptabilisé."
+            )
+        elif voie == "depense" and flux == "recette":
+            message = (
+                f"Le fichier « {safe_name} » est une recette. "
+                "Le bouton Dépenses n'accepte que des dépenses. Il n'a pas été comptabilisé."
+            )
+        else:
+            attendu = "une recette" if voie == "recette" else "une dépense"
+            message = (
+                f"Le fichier « {safe_name} » a été lu, mais son contenu ne le classe pas comme {attendu}. "
+                "Il n'a pas été comptabilisé."
+            )
+        warnings.append({"level": "attention", "message": message, "files": [safe_name]})
     elif parsed.get("devise") == "EUR":
         _convert_euro(state, parsed, warnings, safe_name)
         if parsed.get("sens") == "a_qualifier":
@@ -366,7 +388,7 @@ def _import_one(state, priors, filename, payload, company, rate) -> dict:
         "row": {"filename": safe_name, "status": document["status"], "id": document_id, "message": alerts[0]["message"] if alerts else ""},
         "alerts": alerts,
         "warnings": warnings,
-        "prior": prior,
+        "prior": None if document.get("status") == "rejete" else prior,
     }
 
 
@@ -662,6 +684,8 @@ def _strip_document(state: dict, document_id: str) -> None:
 def _priors(state: dict, documents: list[dict]) -> list[dict]:
     priors = []
     for document in documents:
+        if document.get("status") == "rejete":
+            continue
         parsed = document.get("extracted") or {}
         priors.append(
             {

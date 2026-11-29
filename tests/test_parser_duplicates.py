@@ -35,6 +35,7 @@ Banque : BICIS
 def test_parse_sales_invoice_and_supplier_invoice():
     sales = parse_document(INVOICE, "2TIC", 0.18)
     assert sales["sens"] == "client"
+    assert sales["flux"] == "recette"
     assert sales["numero"] == "FAC-2026-100"
     assert sales["date"] == "2026-04-02"
     assert sales["montant_ht"] == 2_000_000
@@ -55,6 +56,7 @@ def test_parse_cheque():
     parsed = parse_document(CHEQUE, "2TIC", 0.18)
     assert parsed["doc_type"] == "cheque"
     assert parsed["sens"] == "decaissement"
+    assert parsed["flux"] == "depense"
     assert parsed["numero_cheque"] == "458721"
     assert parsed["ttc"] == 500_000
     assert parsed["date"] == "2026-06-05"

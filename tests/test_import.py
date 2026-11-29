@@ -8,7 +8,7 @@ from app.export_xlsx import build_workbook
 from app.main import app
 from app.parser import parse_document
 from app.services import import_files, load_demo, reset
-from tests.test_parser_duplicates import INVOICE
+from tests.test_parser_duplicates import CHEQUE, INVOICE, SUPPLIER
 
 
 def _docx(text: str) -> bytes:
@@ -93,6 +93,102 @@ def test_api_accepts_several_files_and_exports():
         for year in scenario["annees"]:
             assert year["total_actif"] == year["total_passif"]
             assert year["ecart_rapprochement"] == 0
+
+
+RECEIPT = """
+RECU
+Reçu de Aminata Ndiaye
+au nom de Paul Diouf
+Date : 11/03/2026
+Montant : 250 000 FCFA
+"""
+
+CHEQUE_PAUL = """
+CHEQUE N° 100200
+Date : 01/02/2026
+À l'ordre de : Paul Diouf
+De la part de : Moussa Ba
+Montant : 75 000 FCFA
+"""
+
+PAYMENT = """
+Paiement à 2TIC
+Date : 04/02/2026
+Montant : 80 000 FCFA
+Virement reçu de Awa Sarr
+"""
+
+
+def test_general_books_revenue_and_expense_and_still_names_a_duplicate():
+    result = import_files(
+        [
+            ("facture-sonatel.docx", _docx(INVOICE)),
+            ("facture-orange.docx", _docx(SUPPLIER)),
+            ("copie-sonatel.docx", _docx(INVOICE)),
+        ],
+        "general",
+    )
+    assert any("SONATEL" in row["client"] for row in result["state"]["clients"])
+    assert any("Orange" in row["fournisseur"] for row in result["state"]["fournisseurs"])
+    assert len(result["state"]["clients"]) == 1
+    message = result["new_alerts"][0]["message"]
+    assert "copie-sonatel.docx" in message
+    assert "facture-sonatel.docx" in message
+
+
+def test_revenue_button_books_a_receipt_a_cheque_and_a_payment_and_refuses_an_expense():
+    result = import_files(
+        [
+            ("recu-aminata.docx", _docx(RECEIPT)),
+            ("cheque-paul.docx", _docx(CHEQUE_PAUL)),
+            ("paiement-2tic.docx", _docx(PAYMENT)),
+            ("facture-orange.docx", _docx(SUPPLIER)),
+        ],
+        "recette",
+    )
+    incoming = sum(row["encaissements"] for row in result["state"]["tresorerie"])
+    assert incoming == 250_000 + 75_000 + 80_000
+    assert result["state"]["fournisseurs"] == []
+    refused = next(item for item in result["warnings"] if "facture-orange.docx" in item["message"])
+    assert "dépense" in refused["message"]
+    assert "facture-orange.docx" in refused["files"]
+
+
+def test_expense_button_books_a_supplier_invoice_and_refuses_revenue():
+    result = import_files(
+        [
+            ("facture-orange.docx", _docx(SUPPLIER)),
+            ("cheque-orange.docx", _docx(CHEQUE)),
+            ("recu-aminata.docx", _docx(RECEIPT)),
+        ],
+        "depense",
+    )
+    assert any("Orange" in row["fournisseur"] for row in result["state"]["fournisseurs"])
+    assert sum(row["decaissements"] for row in result["state"]["tresorerie"]) == 500_000
+    assert sum(row["encaissements"] for row in result["state"]["tresorerie"]) == 0
+    refused = next(item for item in result["warnings"] if "recu-aminata.docx" in item["message"])
+    assert "recette" in refused["message"]
+
+
+def test_a_file_refused_on_one_button_can_be_booked_on_the_other():
+    refused = import_files([("facture-orange.docx", _docx(SUPPLIER))], "recette")
+    assert refused["state"]["fournisseurs"] == []
+    booked = import_files([("facture-orange.docx", _docx(SUPPLIER))], "depense")
+    assert any("Orange" in row["fournisseur"] for row in booked["state"]["fournisseurs"])
+    assert not booked["new_alerts"]
+
+
+def test_api_revenue_button_sends_the_lane():
+    client = TestClient(app)
+    response = client.post(
+        "/api/import",
+        data={"voie": "recette"},
+        files=[("files", ("facture-orange.docx", _docx(SUPPLIER), "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))],
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["state"]["fournisseurs"] == []
+    assert "facture-orange.docx" in body["warnings"][0]["message"]
 
 
 def test_sales_invoice_text_still_parses_after_docx_roundtrip():
