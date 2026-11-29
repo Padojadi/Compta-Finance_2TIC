@@ -623,7 +623,7 @@ function renderDeclarations() {
   const imported = finalized.length
     ? finalized.map((item) => `<article class="piece"><div><strong>${esc(item.filename)}</strong> <span class="status importe">Finalisé</span><div class="note">Importé depuis un autre système, déposé dans le dossier formulaire declarations renseigné.</div></div><div class="actions"><a class="ghost" href="/api/declarations/finalises/${esc(item.id)}/fichier">Exporter</a></div></article>`).join("")
     : "<p>Aucun formulaire finalisé importé pour le moment.</p>";
-  const archive = `<section class="card"><div class="card-head"><div><h2>Formulaires déjà finalisés</h2><p>Un formulaire produit et validé dans un autre système se dépose ici. Un fichier identique ou déjà présent est signalé avec son nom et n'est pas recopié.</p></div></div>${imported}</section>`;
+  const archive = `<section class="card" data-finalized><div class="card-head"><div><h2>Formulaires déjà finalisés</h2><p>Un formulaire produit et validé dans un autre système se dépose ici. Un fichier identique ou déjà présent est signalé avec son nom et n'est pas recopié.</p></div><div class="actions"><button type="button" class="primary" data-action="decl-final">Importer un formulaire finalisé</button></div></div>${imported}</section>`;
   return intro + cards + archive;
 }
 function renderPieces() {
