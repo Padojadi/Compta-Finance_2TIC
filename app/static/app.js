@@ -580,7 +580,7 @@ function declarationPeriod(form) {
 }
 function renderDeclarations() {
   const forms = model.declarations || [];
-  const intro = `<section class="card"><div class="card-head"><div><h2>Déclarations</h2><p>Les modèles du dossier déclaration sont les formulaires DGID : TVA, impôt sur les sociétés, CEL valeur locative et CEL valeur ajoutée. Les déclarations déjà faites des mois précédents servent de référence. Au mois en cours, si le mois précédent n'a aucun mouvement, il reprend les montants du mois d'avant. Enregistrer garde un brouillon. Valider n'accepte qu'un formulaire entièrement renseigné, hors lignes facultatives.</p></div><div class="actions"><button type="button" class="secondary" data-action="decl-import">Ajouter un formulaire</button><button type="button" class="primary" data-action="decl-final">Importer un formulaire finalisé</button></div></div></section>`;
+  const intro = `<section class="card"><div class="card-head"><div><h2>Déclarations</h2><p>Les formulaires DGID sont remplis avec les fichiers déjà importés. Un import par Général, Recettes ou Dépenses met à jour le mois ou l'exercice seulement si le fichier apporte un montant nouveau. Une déclaration déjà validée ou déposée en référence n'est pas réécrite.</p></div><div class="actions"><button type="button" class="secondary" data-action="decl-import">Ajouter un formulaire</button><button type="button" class="primary" data-action="decl-final">Importer un formulaire finalisé</button></div></div></section>`;
   if (!forms.length) return intro + `<section class="card"><p>Aucun formulaire pour le moment.</p></section>`;
   const cards = forms.map((form) => {
     const period = declarationPeriod(form);
@@ -608,7 +608,9 @@ function renderDeclarations() {
       ? `<a class="ghost" href="/api/declarations/${esc(form.id)}/export?annee=${year}&mois=${period.mois}&format=xlsx">Exporter Excel</a><a class="ghost" href="/api/declarations/${esc(form.id)}/export?annee=${year}&mois=${period.mois}&format=pdf">Exporter PDF</a>`
       : "";
     const official = form.fichier ? `<a class="ghost" href="/api/declarations/${esc(form.id)}/modele">Modèle DGID</a>` : "";
-    const sources = (exercise.fichiers || []).map((name) => `<a class="ghost" href="/api/declarations/references/${encodeURIComponent(name)}">${esc(name)}</a>`).join("");
+    const sources = referenced
+      ? (exercise.fichiers || []).map((name) => `<a class="ghost" href="/api/declarations/references/${encodeURIComponent(name)}">${esc(name)}</a>`).join("")
+      : (exercise.pieces || []).filter((item) => item.id).map((item) => `<a class="ghost" href="/api/documents/${esc(item.id)}/file">${esc(item.nom)}</a>`).join("");
     const months = form.periodicite === "mois"
       ? `<div class="actions">${Object.keys(form.mois || {}).sort().map((key) => `<button type="button" class="pill ${key === period.key ? "on" : ""}" data-action="decl-month" data-id="${esc(form.id)}" data-period="${esc(key)}">${esc(key)}</button>`).join("")}</div>`
       : "";
@@ -803,12 +805,20 @@ async function upload(fileList, voie) {
   const payload = await api("/api/import", { method: "POST", body });
   model = payload;
   dirty = false;
-  route = "pieces";
+  const maj = payload.declarations_maj || [];
+  if (maj.length) {
+    route = "declarations";
+    maj.forEach((item) => {
+      if (item.periode && String(item.periode).includes("-")) declPeriod[item.formulaire] = item.periode;
+    });
+  } else {
+    route = "pieces";
+  }
   render();
   const notices = [...(payload.new_alerts || []), ...(payload.warnings || [])];
   if (notices.length) showNotice(notices, payload.new_alerts?.length ? "Doublon détecté" : "Lecture des pièces");
-  else toast(`${named.length} fichier${named.length > 1 ? "s" : ""} pris en compte. Les déclarations ont été mises à jour.`);
-  if (notices.length) toast("Les déclarations ont été mises à jour à partir des pièces.");
+  if (maj.length) toast(`Déclarations mises à jour : ${maj.map((item) => item.libelle).join(", ")}.`);
+  else toast("Les déclarations restent inchangées : ces fichiers n'apportent pas de nouvelle information.");
 }
 async function onClick(event) {
   const button = event.target.closest("[data-action]");

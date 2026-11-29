@@ -190,6 +190,7 @@ def import_files(uploads: list[tuple[str, bytes]], voie: str = "general") -> dic
         message = unpack_warnings[0]["message"] if unpack_warnings else "Aucun document à lire."
         raise ValueError(message)
     state = store.load_state()
+    figures_avant = declarations.form_figures()
     company = state["societe"]["raison_sociale"]
     rate = state["hypotheses"]["tva"]
     priors = _priors(state, store.list_documents())
@@ -206,6 +207,7 @@ def import_files(uploads: list[tuple[str, bytes]], voie: str = "general") -> dic
     result["imported"] = imported
     result["new_alerts"] = alerts
     result["warnings"] = unpack_warnings + warnings
+    result["declarations_maj"] = declarations.form_changes(figures_avant)
     return result
 
 

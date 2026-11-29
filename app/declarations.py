@@ -393,6 +393,7 @@ def _month_context(state: dict, statements: dict, year: int, month: int) -> dict
     context["tva_deductible"] = deductible
     context["tva_nette"] = max(0, collected - deductible)
     context["credit_tva"] = max(0, deductible - collected)
+    context["importations"] = _foreign_purchases(state, year, month)
     context["exercice"] = f"{MONTH_NAMES[month].upper()} {year}"
     context["debut_periode"] = _period_value("debut", year, month)
     context["fin_periode"] = _period_value("fin", year, month)
@@ -414,6 +415,115 @@ def _months_with_entries(state: dict) -> list[tuple[int, int]]:
     return sorted(found)
 
 
+_FIGURES_HORS_MONTANT = {("cel-vl", "l90"), ("is", "l421")}
+
+
+def source_pieces(state: dict, year: int, month: int = 0) -> list[dict]:
+    """Fichiers déjà comptabilisés qui alimentent la période du formulaire."""
+    found = []
+    seen = set()
+    rows = [(row, "date_facture") for row in list(state.get("clients") or []) + list(state.get("fournisseurs") or [])]
+    rows += [(row, "date_acquisition") for row in state.get("immobilisations") or []]
+    for row, date_key in rows:
+        if not _in_period(row.get(date_key), year, month):
+            continue
+        name = str(row.get("fichier") or "").strip()
+        if not name or name in seen:
+            continue
+        seen.add(name)
+        found.append({"nom": name, "id": row.get("document_id") or ""})
+    return found
+
+
+def _pieces_mention(pieces: list[dict]) -> str:
+    names = ", ".join(item["nom"] for item in pieces)
+    return f"Rempli depuis les fichiers importés : {names}."
+
+
+def _in_period(raw, year: int, month: int) -> bool:
+    text = str(raw or "")
+    if month:
+        return text.startswith(f"{int(year):04d}-{int(month):02d}")
+    return text.startswith(f"{int(year):04d}-")
+
+
+def _foreign_ids() -> set[str]:
+    found = set()
+    for document in store.list_documents():
+        origin = str((document.get("extracted") or {}).get("devise_origine") or "")
+        if origin and origin != "XOF":
+            found.add(document["id"])
+    return found
+
+
+def _foreign_purchases(state: dict, year: int, month: int = 0) -> int:
+    """Achats déjà convertis depuis une devise étrangère : ce sont les importations de la TVA."""
+    foreign = _foreign_ids()
+    total = 0
+    for row in state.get("fournisseurs") or []:
+        if not _in_period(row.get("date_facture"), year, month):
+            continue
+        origin = str(row.get("devise_origine") or "")
+        if row.get("document_id") in foreign or (origin and origin != "XOF"):
+            total += money(row.get("montant_ht"))
+    return total
+
+
+def form_figures() -> dict:
+    """Montants des brouillons, pour voir si un import a vraiment modifié une déclaration."""
+    figures = {}
+    for template in list_templates():
+        for draft in store.list_declarations(template["id"]):
+            if draft["status"] in {"valide", "reference"}:
+                continue
+            key = (template["id"], int(draft["annee"]), int(draft["mois"] or 0))
+            figures[key] = _figures(template["id"], draft.get("values") or {})
+    return figures
+
+
+def form_changes(before: dict) -> list[dict]:
+    after = form_figures()
+    titles = {item["id"]: item["titre"] for item in list_templates()}
+    changes = []
+    for key in sorted(set(before) | set(after), key=lambda item: (item[0], item[1], item[2])):
+        previous = before.get(key)
+        current = after.get(key)
+        if previous == current:
+            continue
+        if previous is None and not any(value for _field, value in current or ()):
+            continue
+        template_id, year, month = key
+        if month:
+            periode = period_key(year, month)
+            libelle = f"{titles.get(template_id, template_id)} · {month_label(year, month)}"
+        else:
+            periode = str(year)
+            libelle = f"{titles.get(template_id, template_id)} · {year}"
+        changes.append(
+            {
+                "formulaire": template_id,
+                "titre": titles.get(template_id, template_id),
+                "periode": periode,
+                "libelle": libelle,
+            }
+        )
+    return changes
+
+
+def _figures(template_id: str, values: dict) -> tuple:
+    items = []
+    for field, item in values.items():
+        if (template_id, field) in _FIGURES_HORS_MONTANT:
+            continue
+        if (item or {}).get("origine") != "pieces":
+            continue
+        value = (item or {}).get("valeur")
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            continue
+        items.append((field, value))
+    return tuple(sorted(items))
+
+
 def _month_has_entries(state: dict, year: int, month: int) -> bool:
     prefix = f"{year:04d}-{month:02d}"
     for row in list(state.get("clients") or []) + list(state.get("fournisseurs") or []):
@@ -426,7 +536,13 @@ def _month_has_entries(state: dict, year: int, month: int) -> bool:
 
 
 def _has_saisie(draft: dict) -> bool:
-    return any((item or {}).get("origine") == "saisie" for item in (draft.get("values") or {}).values())
+    """Vrai seulement si quelqu'un a saisi une valeur. Une case vide initialisée ne bloque pas le mois."""
+    for item in (draft.get("values") or {}).values():
+        if (item or {}).get("origine") != "saisie":
+            continue
+        if (item or {}).get("valeur") not in (None, ""):
+            return True
+    return False
 
 
 def _de_mois(label: str) -> str:
@@ -461,17 +577,23 @@ def _report_notice(template_id: str, state: dict) -> dict:
     }
 
 
-def _public_period(template: dict, draft: dict) -> dict:
+def _public_period(template: dict, draft: dict, state: dict) -> dict:
     missing = _missing(template, draft["values"])
     mention = ""
     fichiers: list[str] = []
+    pieces: list[dict] = []
     if draft["status"] == "reference":
         for row in load_references():
             if row["template_id"] == draft["template_id"] and row["annee"] == draft["annee"] and row["mois"] == draft["mois"]:
                 mention = row["mention"]
                 fichiers = row["fichiers"]
                 break
-    elif draft.get("report_de"):
+    else:
+        pieces = source_pieces(state, draft["annee"], draft["mois"])
+        fichiers = [item["nom"] for item in pieces]
+        if pieces:
+            mention = _pieces_mention(pieces)
+    if draft.get("report_de") and draft["status"] != "reference":
         year_text, month_text = str(draft["report_de"]).split("-")
         mention = f"Inscrit depuis le formulaire de {month_label(int(year_text), int(month_text))}."
     return {
@@ -485,6 +607,7 @@ def _public_period(template: dict, draft: dict) -> dict:
         "report_de": draft.get("report_de"),
         "mention": mention,
         "fichiers": fichiers,
+        "pieces": pieces,
     }
 
 
@@ -497,6 +620,7 @@ def public_list(state: dict, statements: dict) -> list[dict]:
         for year in years:
             draft = store.get_declaration(template["id"], year) or _blank_draft(template["id"], year)
             missing = _missing(template, draft["values"])
+            pieces = [] if draft["status"] == "reference" else source_pieces(state, year, 0)
             exercices[str(year)] = {
                 "statut": draft["status"],
                 "valeurs": draft["values"],
@@ -505,13 +629,16 @@ def public_list(state: dict, statements: dict) -> list[dict]:
                 "valide_le": draft.get("validated_at"),
                 "xlsx": draft.get("xlsx_name") if draft["status"] == "valide" else None,
                 "pdf": draft.get("pdf_name") if draft["status"] == "valide" else None,
+                "mention": _pieces_mention(pieces) if pieces else "",
+                "fichiers": [item["nom"] for item in pieces],
+                "pieces": pieces,
             }
         monthly = template["id"] in MONTHLY_FORMS
         mois = {}
         if monthly:
             for draft in store.list_declarations(template["id"]):
                 if draft["mois"]:
-                    mois[period_key(draft["annee"], draft["mois"])] = _public_period(template, draft)
+                    mois[period_key(draft["annee"], draft["mois"])] = _public_period(template, draft, state)
         forms.append(
             {
                 "id": template["id"],
@@ -646,6 +773,7 @@ def build_context(state: dict, statements: dict, index: int) -> dict:
     context["taux_tva"] = state["hypotheses"]["tva"]
     context["taux_is"] = state["hypotheses"]["taux_is"]
     context["devise"] = state["hypotheses"]["devise"]
+    context["importations"] = _foreign_purchases(state, year)
     for key, value in state["societe"].items():
         text = str(value or "").strip()
         context[f"societe.{key}"] = text or None

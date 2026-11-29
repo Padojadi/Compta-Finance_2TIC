@@ -6,8 +6,9 @@ from fastapi.testclient import TestClient
 
 from app.declarations import filled_dir
 from app.main import app
+from app.numbers import money
 from app.services import import_files, load_demo, reset
-from tests.test_parser_duplicates import INVOICE
+from tests.test_parser_duplicates import CARDALIS, INVOICE, SUPPLIER
 
 
 def _docx(text: str) -> bytes:
@@ -160,6 +161,19 @@ def test_an_empty_month_receives_the_filing_from_two_months_earlier():
     assert "2026-10" not in rental["mois"]
 
 
+def test_the_filing_month_accepts_another_file_after_the_first():
+    load_demo()
+    invoice = INVOICE.replace("Date : 02/04/2026", "Date : 15/10/2026").replace("FAC-2026-100", "FAC-2026-310")
+    import_files([("facture-octobre.docx", _docx(invoice))])
+    supplier = SUPPLIER.replace("Date : 12/03/2026", "Date : 20/10/2026").replace("FAC-2026-014", "FAC-2026-410")
+    payload = import_files([("orange-octobre.docx", _docx(supplier))], "depense")
+    october = _form(payload)["mois"]["2026-10"]
+    assert october["valeurs"]["l5"]["valeur"] == 2_000_000
+    assert october["valeurs"]["l90"]["valeur"] == 180_000
+    assert "orange-octobre.docx" in october["fichiers"]
+    assert any(item["formulaire"] == "tva" and item["periode"] == "2026-10" for item in payload["declarations_maj"])
+
+
 def test_a_movement_in_the_filing_month_replaces_the_carried_return():
     load_demo()
     invoice = INVOICE.replace("Date : 02/04/2026", "Date : 15/10/2026").replace("FAC-2026-100", "FAC-2026-310")
@@ -190,3 +204,63 @@ def test_an_already_finished_form_can_be_imported_once():
     downloaded = client.get(f"/api/declarations/finalises/{stored[0]['id']}/fichier")
     assert downloaded.status_code == 200
     assert downloaded.content == payload
+
+
+LIGNE = """
+LIGNE WEB SERVICES
+FACTURE Ref: FC-9900001
+Client facturé : 2tic
+Payée le: 08/02/2026
+VPS-117275 - Plan & options pour 1 mois: VPS M OS: debian12_ispconfig3 19.99
+Offre premier engagement sur votre formule vps (75 %) -13.49
+Montant HT: 6.50
+TVA (0.0 %): 0
+NET A PAYER EUROS TTC: 6,50
+"""
+
+
+def test_already_imported_files_fill_the_forms_and_a_new_file_updates_them():
+    reset()
+    refused = import_files([("cardalis.docx", _docx(CARDALIS))], "recette")
+    assert refused["imported"][0]["status"] == "rejete"
+    assert refused["declarations_maj"] == []
+
+    booked = import_files([("facture-9900001.docx", _docx(LIGNE))], "depense")
+    assert booked["imported"][0]["status"] == "importe"
+    february = _form(booked)["mois"]["2026-02"]
+    assert february["valeurs"]["l80"]["valeur"] == money(6.50 * 655.957)
+    assert february["valeurs"]["l5"]["valeur"] == 0
+    assert february["valeurs"]["l90"]["valeur"] == 0
+    assert february["fichiers"] == ["facture-9900001.docx"]
+    assert "facture-9900001.docx" in february["mention"]
+    assert any(item["formulaire"] == "tva" and item["periode"] == "2026-02" for item in booked["declarations_maj"])
+    assert any(item["formulaire"] == "is" and item["periode"] == "2026" for item in booked["declarations_maj"])
+    assert not any(item["periode"] in {"2027", "2028", "2029", "2030", "2026-10"} for item in booked["declarations_maj"])
+    assert _form(booked, "is")["exercices"]["2026"]["fichiers"] == ["facture-9900001.docx"]
+    assert _form(booked)["mois"]["2026-09"]["statut"] == "reference"
+    assert _form(booked)["mois"]["2026-09"]["valeurs"]["l5"]["valeur"] == 3_492_000
+    assert _form(booked, "cel-vl")["mois"]["2024-01"]["statut"] == "reference"
+
+    duplicate = import_files([("facture-9900001.docx", _docx(LIGNE))], "general")
+    assert duplicate["imported"][0]["status"] == "doublon"
+    assert duplicate["declarations_maj"] == []
+    assert _form(duplicate)["mois"]["2026-02"]["valeurs"]["l80"]["valeur"] == february["valeurs"]["l80"]["valeur"]
+
+    sales = import_files([("facture-sonatel.docx", _docx(INVOICE))], "recette")
+    april = _form(sales)["mois"]["2026-04"]
+    assert april["valeurs"]["l5"]["valeur"] == 2_000_000
+    assert april["valeurs"]["l80"]["valeur"] == 0
+    assert "facture-sonatel.docx" in april["fichiers"]
+    assert any(item["formulaire"] == "tva" and item["periode"] == "2026-04" for item in sales["declarations_maj"])
+
+    expense = import_files([("orange.docx", _docx(SUPPLIER))], "depense")
+    march = _form(expense)["mois"]["2026-03"]
+    assert march["valeurs"]["l90"]["valeur"] == 180_000
+    assert march["valeurs"]["l80"]["valeur"] == 0
+    assert "orange.docx" in march["fichiers"]
+
+    other = INVOICE.replace("FAC-2026-100", "FAC-2026-777").replace("02/04/2026", "18/05/2026")
+    general = import_files([("autre-recette.docx", _docx(other))], "general")
+    assert _form(general)["mois"]["2026-05"]["valeurs"]["l5"]["valeur"] == 2_000_000
+    assert any(item["periode"] == "2026-05" for item in general["declarations_maj"])
+    reset()

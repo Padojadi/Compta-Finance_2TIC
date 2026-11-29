@@ -108,7 +108,7 @@ SEED_FORMS = [
             _money(70, "Précompte de TVA"),
             _money(75, "Imputation de chèques DDI"),
             _money(76, "Total des avances (L70+L75)", formule="l70+l75"),
-            _money(80, "Montant des importations du mois"),
+            _money(80, "Montant des importations du mois", "importations"),
             _money(85, "TVA acquittée sur les importations du mois"),
             _money(90, "TVA acquittée sur les achats intérieurs du mois", "tva_deductible"),
             _money(91, "Déductions sur achats (L85+L90)", formule="l85+l90"),

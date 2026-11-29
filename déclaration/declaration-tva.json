@@ -318,7 +318,7 @@
       "id": "l80",
       "label": "L80 — Montant des importations du mois",
       "type": "money",
-      "source": "const:0",
+      "source": "importations",
       "formule": null,
       "formule_sauf": [],
       "facultatif": false,
