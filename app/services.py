@@ -409,6 +409,9 @@ def _convert_euro(state: dict, parsed: dict, warnings: list, filename: str) -> N
     for key in ("montant_ht", "tva", "ttc"):
         if parsed.get(key) is not None:
             parsed[key] = money(float(parsed[key]) * parite)
+    if parsed.get("tva_etrangere") is not None:
+        parsed["tva_etrangere_origine"] = parsed["tva_etrangere"]
+        parsed["tva_etrangere"] = money(float(parsed["tva_etrangere"]) * parite)
     parsed["montant_origine"] = origine
     parsed["devise_origine"] = "EUR"
     parsed["parite"] = parite

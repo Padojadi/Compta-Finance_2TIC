@@ -214,8 +214,17 @@ def test_cardalis_euro_invoice_keeps_the_french_vat_inside_the_cost():
     assert parsed["devise"] == "EUR"
     assert parsed["montant_ht"] == 501.60
     assert parsed["tva"] == 0
+    assert parsed["tva_etrangere"] == 83.60
     assert parsed["ttc"] == 501.60
     assert parsed["reglee"] is True
+
+
+def test_a_cramped_euro_vat_line_keeps_the_tax_beside_the_cost():
+    text = "CARDALIS\nFacture N° FA2400648\n31/01/2024\nPAUL DIOUF\n289,89 €20%1449,45 €\nTotaux en Euros\n"
+    parsed = parse_document(text, "2TIC", 0.18)
+    assert parsed["tva_etrangere"] == 289.89
+    assert parsed["tva"] == 0
+    assert parsed["montant_ht"] == 1739.34
 
 
 def test_teranga_invoice_to_2tic_is_a_supplier_charge_without_vat():

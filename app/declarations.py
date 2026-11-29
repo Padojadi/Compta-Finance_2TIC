@@ -27,6 +27,7 @@ from .duplicates import fold
 from .export_pdf import _font
 from .extract import ExtractError, extract_text
 from .numbers import money
+from .parser import parse_document
 from .reference_declarations import MONTH_NAMES, load_references, month_label, period_key, references_dir, shift_month
 from . import store
 
@@ -394,6 +395,7 @@ def _month_context(state: dict, statements: dict, year: int, month: int) -> dict
     context["tva_nette"] = max(0, collected - deductible)
     context["credit_tva"] = max(0, deductible - collected)
     context["importations"] = _foreign_purchases(state, year, month)
+    context["tva_importations"] = _foreign_vat(state, year, month)
     context["exercice"] = f"{MONTH_NAMES[month].upper()} {year}"
     context["debut_periode"] = _period_value("debut", year, month)
     context["fin_periode"] = _period_value("fin", year, month)
@@ -467,6 +469,37 @@ def _foreign_purchases(state: dict, year: int, month: int = 0) -> int:
         if row.get("document_id") in foreign or (origin and origin != "XOF"):
             total += money(row.get("montant_ht"))
     return total
+
+
+def _foreign_vat(state: dict, year: int, month: int = 0) -> int:
+    """TVA inscrite sur les factures étrangères, convertie en francs, pour la ligne des importations."""
+    parite = float((state.get("hypotheses") or {}).get("parite_eur") or 655.957)
+    documents = {item["id"]: item for item in store.list_documents()}
+    total = 0
+    for row in state.get("fournisseurs") or []:
+        if not _in_period(row.get("date_facture"), year, month):
+            continue
+        total += _vat_of_document(documents.get(row.get("document_id")) or {}, parite)
+    return total
+
+
+def _vat_of_document(document: dict, parite: float) -> int:
+    extracted = document.get("extracted") or {}
+    stored = extracted.get("tva_etrangere")
+    origin = str(extracted.get("devise_origine") or "")
+    if stored not in (None, ""):
+        if origin or extracted.get("devise") == "XOF":
+            return money(stored)
+        return money(float(stored) * parite)
+    if origin != "EUR" and extracted.get("devise") != "EUR":
+        return 0
+    text = document.get("raw_text") or ""
+    if not text:
+        return 0
+    amount = parse_document(text).get("tva_etrangere")
+    if not amount:
+        return 0
+    return money(float(amount) * parite)
 
 
 def form_figures() -> dict:
@@ -774,6 +807,7 @@ def build_context(state: dict, statements: dict, index: int) -> dict:
     context["taux_is"] = state["hypotheses"]["taux_is"]
     context["devise"] = state["hypotheses"]["devise"]
     context["importations"] = _foreign_purchases(state, year)
+    context["tva_importations"] = _foreign_vat(state, year)
     for key, value in state["societe"].items():
         text = str(value or "").strip()
         context[f"societe.{key}"] = text or None

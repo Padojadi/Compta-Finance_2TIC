@@ -7,7 +7,8 @@ from fastapi.testclient import TestClient
 from app.declarations import filled_dir
 from app.main import app
 from app.numbers import money
-from app.services import import_files, load_demo, reset
+from app.services import import_files, load_demo, reset, snapshot
+from app import store
 from tests.test_parser_duplicates import CARDALIS, INVOICE, SUPPLIER
 
 
@@ -229,6 +230,7 @@ def test_already_imported_files_fill_the_forms_and_a_new_file_updates_them():
     assert booked["imported"][0]["status"] == "importe"
     february = _form(booked)["mois"]["2026-02"]
     assert february["valeurs"]["l80"]["valeur"] == money(6.50 * 655.957)
+    assert february["valeurs"]["l85"]["valeur"] == 0
     assert february["valeurs"]["l5"]["valeur"] == 0
     assert february["valeurs"]["l90"]["valeur"] == 0
     assert february["fichiers"] == ["facture-9900001.docx"]
@@ -257,10 +259,35 @@ def test_already_imported_files_fill_the_forms_and_a_new_file_updates_them():
     march = _form(expense)["mois"]["2026-03"]
     assert march["valeurs"]["l90"]["valeur"] == 180_000
     assert march["valeurs"]["l80"]["valeur"] == 0
+    assert march["valeurs"]["l85"]["valeur"] == 0
     assert "orange.docx" in march["fichiers"]
 
     other = INVOICE.replace("FAC-2026-100", "FAC-2026-777").replace("02/04/2026", "18/05/2026")
     general = import_files([("autre-recette.docx", _docx(other))], "general")
     assert _form(general)["mois"]["2026-05"]["valeurs"]["l5"]["valeur"] == 2_000_000
     assert any(item["periode"] == "2026-05" for item in general["declarations_maj"])
+    reset()
+
+
+def test_foreign_vat_appears_on_the_import_line_without_rewriting_the_books():
+    reset()
+    payload = import_files([("cardalis.docx", _docx(CARDALIS))], "depense")
+    vat = money(83.60 * 655.957)
+    july = _form(payload)["mois"]["2025-07"]
+    assert july["valeurs"]["l85"]["valeur"] == vat
+    assert july["valeurs"]["l80"]["valeur"] == money(501.60 * 655.957)
+    assert july["valeurs"]["l90"]["valeur"] == 0
+    assert july["valeurs"]["l115"]["valeur"] == vat
+    assert payload["state"]["fournisseurs"][0]["tva"] == 0
+    assert any(item["formulaire"] == "tva" and item["periode"] == "2025-07" for item in payload["declarations_maj"])
+    document = next(item for item in payload["documents"] if item["filename"] == "cardalis.docx")
+    stored = store.get_document(document["id"])
+    extracted = dict(stored["extracted"])
+    extracted.pop("tva_etrangere", None)
+    store.update_document(document["id"], extracted=extracted)
+    refreshed = snapshot()
+    assert _form(refreshed)["mois"]["2025-07"]["valeurs"]["l85"]["valeur"] == vat
+    assert refreshed["state"]["fournisseurs"][0]["tva"] == 0
+    assert _form(refreshed)["mois"]["2026-09"]["statut"] == "reference"
+    assert _form(refreshed)["mois"]["2026-09"]["valeurs"]["l5"]["valeur"] == 3_492_000
     reset()

@@ -316,6 +316,7 @@ def parse_document(text: str, company_name: str = "", vat_rate: float = 0.18) ->
             ttc = parse_amount_token(currency_amount.group(1))
         elif currency_amount and ttc is None and ht is None:
             ttc = parse_amount_token(currency_amount.group(1))
+    tva_etrangere = None
     if currency == "EUR":
         ht_i = None if ht is None else round(float(ht), 2)
         tva_i = 0.0 if explicit_zero_vat or hosting is not None or tva in (0, 0.0) else (None if tva is None else round(float(tva), 2))
@@ -328,6 +329,7 @@ def parse_document(text: str, company_name: str = "", vat_rate: float = 0.18) ->
             if ht_i is not None:
                 ttc_i = ht_i
         elif ht_i and tva_i and abs((tva_i / ht_i) - vat_rate) > 0.015:
+            tva_etrangere = tva_i
             ht_i = round(ht_i + tva_i, 2)
             tva_i = 0.0
             ttc_i = ht_i
@@ -421,6 +423,7 @@ def parse_document(text: str, company_name: str = "", vat_rate: float = 0.18) ->
         "date": _parse_date(source),
         "montant_ht": ht_i,
         "tva": tva_i,
+        "tva_etrangere": tva_etrangere,
         "ttc": ttc_i,
         "devise": currency or "XOF",
         "activite": _guess_activity(source),
