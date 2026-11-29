@@ -29,7 +29,7 @@ ACTIVITIES = [
     ("telecoms", ("roaming", "ipx", "terminaison", "interconnexion")),
     ("sms", ("a2p", "sms", "messaging", "messagerie")),
     ("connectivite", ("fibre", "internet", "connectiv", "bande passante", "liaison")),
-    ("cloud", ("cloud", "datacenter", "data center", "hebergement", "hébergement")),
+    ("cloud", ("cloud", "datacenter", "data center", "hebergement", "hébergement", "vps")),
     ("cyber", ("cyber", "securite", "sécurité", "soc", "pentest", "pare-feu", "pare feu")),
     ("it", ("integration", "intégration", "infogerance", "infogérance", "développement", "developpement")),
     ("conseil", ("conseil", "audit")),
@@ -94,7 +94,7 @@ def _party_after(text: str, label: str) -> str:
 
 def _parse_date(text: str) -> str:
     headed = re.search(
-        r"date[^0-9]{0,30}(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})",
+        r"(?:pay[eé]e?\s+le|date)[^0-9]{0,30}(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})",
         text,
         flags=re.IGNORECASE,
     )
@@ -120,7 +120,7 @@ def _reference(text: str, kind: str) -> str:
     if kind == "cheque":
         pattern = r"ch[eè]ques?\s*(?:n[°ºo]|no|num[eé]ro)?\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-\/]{1,30})"
     else:
-        pattern = r"(?:facture|invoice|re[cç]u|quittance|pi[eè]ce)\s*(?:n[°ºo]|no|num[eé]ro)?\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-\/]{1,40})"
+        pattern = r"(?:facture|invoice|re[cç]u|quittance|pi[eè]ce)\s*(?:n[°ºo]|no|num[eé]ro|r[eé]f(?:[eé]rence)?)?\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-\/]{1,40})"
     match = re.search(pattern, text, flags=re.IGNORECASE)
     if not match:
         return ""
@@ -187,22 +187,65 @@ def reconcile(ht, tva, ttc, rate: float) -> tuple[int | None, int | None, int | 
     return tax_base, money(ttc) - tax_base, money(ttc)
 
 
+def _hosting_net(text: str) -> float | None:
+    """Net d'une facture VPS. Une remise en fin de ligne est déduite du prix."""
+    if "vps" not in fold(text) and "ligne web" not in fold(text):
+        return None
+    prices = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        folded = fold(line)
+        if not line or any(word in folded for word in ("montant ht", "net a payer", "tva (")):
+            continue
+        if re.search(r"\*\s*\d+[.,]\d{2}\s*$", line) and "euro" not in folded:
+            continue
+        decimal = re.search(r"(-?\d+[.,]\d{2})\s*$", line)
+        if decimal:
+            value = parse_amount_token(decimal.group(1))
+            if value is not None:
+                prices.append(value)
+            continue
+        if "offre" in folded or "remise" in folded:
+            whole = re.search(r"(-?\d+(?:[.,]\d{2})?)\s*$", line)
+            if whole:
+                value = parse_amount_token(whole.group(1))
+                if value is not None:
+                    prices.append(-abs(value))
+    if not prices:
+        return None
+    return round(sum(prices), 2)
+
+
 def parse_document(text: str, company_name: str = "", vat_rate: float = 0.18) -> dict:
     """Retourne un brouillon de pièce. Les montants sont en francs."""
     source = text or ""
     kind = _classify(source)
     currency = _currency(source)
-    ht = _search_amount(source, r"(?:total\s*h\.?\s*t\.?|montant\s*h\.?\s*t\.?|hors\s*taxe)")
-    tva = _search_amount(source, r"(?:montant\s*de\s*la\s*)?tva(?:\s*\(?\s*\d{1,2}(?:[.,]\d+)?\s*%\s*\)?)?")
-    ttc = _search_amount(source, r"(?:total\s*t\.?\s*t\.?\s*c\.?|montant\s*t\.?\s*t\.?\s*c\.?|net\s*[àa]\s*payer|total\s*[àa]\s*payer)")
+    explicit_zero_vat = bool(re.search(r"tva\s*\(\s*0(?:[.,]0+)?\s*%\s*\)", fold(source)))
+    hosting = _hosting_net(source)
+    ht = hosting if hosting is not None else _search_amount(source, r"(?:total\s*h\.?\s*t\.?|montant\s*h\.?\s*t\.?|hors\s*taxe)")
+    tva = 0.0 if explicit_zero_vat or hosting is not None else _search_amount(source, r"(?:montant\s*de\s*la\s*)?tva(?:\s*\(?\s*\d{1,2}(?:[.,]\d+)?\s*%\s*\)?)?")
+    ttc = hosting if hosting is not None else _search_amount(source, r"(?:total\s*t\.?\s*t\.?\s*c\.?|montant\s*t\.?\s*t\.?\s*c\.?|net\s*[àa]\s*payer|total\s*[àa]\s*payer)")
     if ttc is None:
         currency_amount = re.search(AMOUNT + r"\s*(?:fcfa|xof|f\s*cfa)\b", source, flags=re.IGNORECASE)
         if currency_amount and kind in {"cheque", "recu", "autre", "releve"}:
             ttc = parse_amount_token(currency_amount.group(1))
         elif currency_amount and ttc is None and ht is None:
             ttc = parse_amount_token(currency_amount.group(1))
-    ht_i, tva_i, ttc_i = reconcile(ht, tva, ttc, vat_rate)
-    billed_to = _party_after(source, r"factur[eé]e?\s+[àa]")
+    if currency == "EUR":
+        ht_i = None if ht is None else round(float(ht), 2)
+        tva_i = 0.0 if explicit_zero_vat or hosting is not None or tva in (0, 0.0) else (None if tva is None else round(float(tva), 2))
+        if ttc is None and ht_i is not None:
+            ttc_i = round(ht_i + (tva_i or 0), 2)
+        else:
+            ttc_i = None if ttc is None else round(float(ttc), 2)
+        if explicit_zero_vat or hosting is not None:
+            tva_i = 0.0
+            if ht_i is not None:
+                ttc_i = ht_i
+    else:
+        ht_i, tva_i, ttc_i = reconcile(ht, tva, ttc, 0.0 if explicit_zero_vat else vat_rate)
+    billed_to = _party_after(source, r"factur[eé]e?\s+[àa]") or _party_after(source, r"client factur[eé]")
     supplier = _party_after(source, r"fournisseur")
     client = _party_after(source, r"client")
     beneficiary = _party_after(source, r"[àa]\s+l['’ ]ordre\s+de") or _party_after(source, r"beneficiaire")
@@ -240,6 +283,9 @@ def parse_document(text: str, company_name: str = "", vat_rate: float = 0.18) ->
             party = client
         else:
             sens = "a_qualifier"
+    if kind == "facture" and "ligne web services" in fold(source):
+        sens = "fournisseur"
+        party = "Ligne Web Services"
     invoice_number = "" if kind == "cheque" else _reference(source, "piece")
     cheque_number = _reference(source, "cheque") if kind == "cheque" else ""
     confidence = "haute"
@@ -262,6 +308,7 @@ def parse_document(text: str, company_name: str = "", vat_rate: float = 0.18) ->
         "devise": currency or "XOF",
         "activite": _guess_activity(source),
         "nature": _guess_nature(source),
+        "reglee": bool(re.search(r"pay[eé]e?\s+le", source, flags=re.IGNORECASE)),
         "confiance": confidence,
         "contrat": _party_after(source, r"(?:contrat|bon de commande)\s*(?:n[°ºo])?"),
     }

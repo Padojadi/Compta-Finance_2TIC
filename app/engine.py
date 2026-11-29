@@ -894,7 +894,76 @@ def build_statements(raw_state: dict | None) -> dict:
             "journal_equilibre": sum(money(row.get("debit")) for row in state["journal"]) == sum(money(row.get("credit")) for row in state["journal"]),
         },
         "lignes_pnl": [{"key": key, "label": label, "total": total, "pourcent": key.endswith("_pct")} for key, label, total in PNL_LIGNES],
+        "mensuel": _monthly_actuals(state, years),
     }
+
+
+def _monthly_actuals(state: dict, years: list[int]) -> list[list[dict]]:
+    """Réel de chaque mois, limité aux pièces datées. Le prévisionnel reste annuel."""
+    months = []
+    for year in years:
+        row = []
+        for month in range(1, 13):
+            prefix = f"{year:04d}-{month:02d}"
+            turnover = collected = direct = external = deductible = 0
+            incoming = outgoing = 0
+            count = 0
+            for item in state.get("clients") or []:
+                if not str(item.get("date_facture") or "").startswith(prefix) or not _status_ok(item):
+                    continue
+                turnover += money(item.get("montant_ht"))
+                collected += money(item.get("tva"))
+                count += 1
+            for item in state.get("fournisseurs") or []:
+                if not str(item.get("date_facture") or "").startswith(prefix) or not _status_ok(item):
+                    continue
+                amount = money(item.get("montant_ht"))
+                if item.get("nature") == "direct":
+                    direct += amount
+                elif item.get("nature") != "immobilisation":
+                    external += amount
+                deductible += money(item.get("tva"))
+                count += 1
+            for item in state.get("tresorerie") or []:
+                if not str(item.get("date") or "").startswith(prefix):
+                    continue
+                incoming += money(item.get("encaissements"))
+                outgoing += money(item.get("decaissements"))
+            net = turnover - direct - external
+            gross = turnover - direct
+            row.append(
+                {
+                    "annee": year,
+                    "mois": month,
+                    "ca": turnover,
+                    "couts_directs": direct,
+                    "marge_brute": gross,
+                    "marge_brute_pct": ratio(gross, turnover),
+                    "personnel": 0,
+                    "autres_charges": external,
+                    "autres_impots": 0,
+                    "ebitda": net,
+                    "ebitda_pct": ratio(net, turnover),
+                    "dotations": 0,
+                    "ebit": net,
+                    "ebit_pct": ratio(net, turnover),
+                    "charges_financieres": 0,
+                    "resultat_avant_impot": net,
+                    "impot": 0,
+                    "resultat_net": net,
+                    "marge_nette_pct": ratio(net, turnover),
+                    "tresorerie": incoming - outgoing,
+                    "encaissements": incoming,
+                    "decaissements": outgoing,
+                    "dividendes": 0,
+                    "tva_collectee": collected,
+                    "tva_deductible": deductible,
+                    "pieces": count,
+                    "sources": {"ca": "pieces", "autres_charges": "pieces", "tva_deductible": "pieces"},
+                }
+            )
+        months.append(row)
+    return months
 
 
 def _journal_cash(state: dict, years: list[int]):

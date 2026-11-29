@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import shutil
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -132,9 +133,13 @@ def extract_text(filename: str, payload: bytes) -> dict:
             if extension == ".pdf":
                 text = _pdf_text(path)
                 method = "pdf"
-                if len(text.strip()) < 40:
+                needs_ocr = len(text.strip()) < 40 or not re.search(r"\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4}", text)
+                if needs_ocr:
                     ocr = _ocr_pdf(path)
-                    if len(ocr) > len(text):
+                    if ocr and re.search(r"\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4}", ocr):
+                        text = ocr
+                        method = "pdf-ocr"
+                    elif len(ocr) > len(text):
                         text = ocr
                         method = "pdf-ocr"
             elif extension == ".docx":

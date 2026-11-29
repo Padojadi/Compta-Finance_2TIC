@@ -104,6 +104,7 @@ AMELIORATIONS = [
     "Un SIG, un tableau de flux et un contrôle de cohérence complètent le modèle à cinq ans.",
     "Chaque pièce (PDF, Word, image) est lue. Un doublon — fichier identique, même facture ou opération déjà saisie — est signalé avec le nom des fichiers et n'est pas comptabilisé.",
     "Les formulaires DGID (TVA, impôt sur les sociétés, CEL valeur locative et CEL valeur ajoutée) sont remplis en même temps que les pièces. Les déclarations déjà faites servent de référence. Au mois n, si le mois n-1 n'a aucun mouvement, il reprend les montants du mois n-2. Un formulaire n'est validé que s'il est entièrement renseigné, hors lignes facultatives.",
+    "Le compte de résultat et les soldes intermédiaires se lisent aussi mois par mois, à partir des pièces datées. Une facture en euros est convertie au cours fixe 1 EUR = 655,957 XOF.",
 ]
 
 
@@ -132,6 +133,7 @@ def default_state() -> dict:
         },
         "hypotheses": {
             "devise": "XOF",
+            "parite_eur": 655.957,
             "annee_depart": 2026,
             "taux_is": 0.30,
             "tva": 0.18,
@@ -207,6 +209,10 @@ def normalize_state(data: dict | None) -> dict:
     for key in ("devise",):
         if raw_h.get(key):
             hypotheses[key] = str(raw_h[key])[:12]
+    try:
+        hypotheses["parite_eur"] = float(raw_h.get("parite_eur") or hypotheses["parite_eur"])
+    except (TypeError, ValueError):
+        hypotheses["parite_eur"] = 655.957
     hypotheses["annee_depart"] = as_year(raw_h.get("annee_depart"), hypotheses["annee_depart"])
     for key, default in (
         ("taux_is", hypotheses["taux_is"]),
@@ -299,6 +305,10 @@ def normalize_state(data: dict | None) -> dict:
     if raw_aff.get("portee") in {"annee", "cinq"}:
         affichage["portee"] = raw_aff["portee"]
     affichage["annee"] = min(4, max(0, as_int(raw_aff.get("annee"), 0)))
+    if "mois" in raw_aff and raw_aff.get("mois") not in (None, ""):
+        affichage["mois"] = min(12, max(0, as_int(raw_aff.get("mois"), 0)))
+    else:
+        affichage["mois"] = None
 
     return {
         "societe": societe,

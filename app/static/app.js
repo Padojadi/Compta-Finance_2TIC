@@ -190,8 +190,22 @@ function money(value) {
 function pct(value) {
   return new Intl.NumberFormat("fr-FR", { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(Number(value) || 0);
 }
+const MONTHS = ["", "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 function yearIndex() { return model.state.affichage.annee || 0; }
 function years() { return model.statements.annees; }
+function selectedMonth() {
+  const value = model.state.affichage.mois;
+  if (value === 0) return 0;
+  if (value) return Number(value);
+  const calendar = model.calendrier || {};
+  if (years()[yearIndex()] === calendar.annee_declaration) return calendar.mois_declaration || 0;
+  return 0;
+}
+function monthReel() {
+  const month = selectedMonth();
+  if (!month) return null;
+  return model.statements.mensuel?.[yearIndex()]?.[month - 1] || null;
+}
 function uid() {
   const raw = (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(16).slice(2)).replace(/-/g, "");
   return raw.slice(0, 12);
@@ -378,10 +392,25 @@ function compareSheet(lines) {
   }).join("");
   return `<div class="scroll"><table class="sheet"><thead><tr><th>Poste</th><th>Prévision ${year}</th><th>Réel ${year}</th><th>Écart</th></tr></thead><tbody>${body}</tbody></table></div>`;
 }
+function monthSheet(lines, row) {
+  const body = lines.map((line) => {
+    const [key, label, total, percent] = line;
+    const value = row[key];
+    return `<tr class="${total ? "total" : ""}"><th>${esc(label)}</th><td class="${!percent && Number(value) < 0 ? "neg" : ""}">${percent ? pct(value) : money(value)}</td></tr>`;
+  }).join("");
+  const label = `${MONTHS[row.mois]} ${row.annee}`;
+  return `<div class="scroll"><table class="sheet"><thead><tr><th>Poste</th><th>${esc(label)}</th></tr></thead><tbody>${body}</tbody></table></div>`;
+}
 function statement(lines, intro) {
+  const row = monthReel();
+  const covered = row && lines.every((line) => line[0] in row);
+  if (covered) {
+    return `<section class="card"><h2>${esc(intro.title)} — ${esc(MONTHS[row.mois])} ${row.annee}</h2><p>Mois réel, constitué des pièces datées de ce mois. Le prévisionnel du modèle reste annuel.</p>${monthSheet(lines, row)}</section>`;
+  }
   const mode = model.state.affichage.mode;
   const body = mode === "compare" ? compareSheet(lines) : sheet(mode === "reel" ? model.statements.reel : model.statements.prevision, lines);
-  return `<section class="card"><h2>${esc(intro.title)}</h2><p>${esc(intro.text)}</p>${body}</section>`;
+  const note = row ? ` Ce tableau reste celui de l'exercice ${years()[yearIndex()]}. Le mois choisi s'applique au tableau de bord, au compte de résultat et aux soldes intermédiaires.` : "";
+  return `<section class="card"><h2>${esc(intro.title)}</h2><p>${esc(intro.text)}${esc(note)}</p>${body}</section>`;
 }
 function adjustmentForm(group, keys, labels) {
   const index = yearIndex();
@@ -395,7 +424,11 @@ function labelMap(lines) {
 function renderDashboard() {
   const index = yearIndex();
   const year = years()[index];
-  const cards = [["Chiffre d'affaires", "ca"], ["EBITDA", "ebitda"], ["Résultat net", "resultat_net"], ["Trésorerie", "tresorerie"]].map(([label, key]) => `
+  const row = monthReel();
+  const cards = row
+    ? [["Chiffre d'affaires", "ca"], ["Charges externes", "autres_charges"], ["Résultat du mois", "resultat_net"], ["Décaissements", "decaissements"]].map(([label, key]) => `
+    <article class="kpi"><span>${esc(label)} ${esc(MONTHS[row.mois])} ${year}</span><strong>${money(row[key])}</strong><em>${row.pieces} pièce${row.pieces > 1 ? "s" : ""} datée${row.pieces > 1 ? "s" : ""} de ce mois</em></article>`).join("")
+    : [["Chiffre d'affaires", "ca"], ["EBITDA", "ebitda"], ["Résultat net", "resultat_net"], ["Trésorerie", "tresorerie"]].map(([label, key]) => `
     <article class="kpi"><span>${esc(label)} ${year}</span><strong>${money(model.statements.reel.annees[index][key])}</strong><em>Prévision ${money(model.statements.prevision.annees[index][key])}</em></article>`).join("");
   const checks = model.statements.controles.length
     ? `<ul class="list">${model.statements.controles.map((item) => `<li><strong>${esc(item.niveau)}</strong> — ${esc(item.message)}${item.fichiers?.length ? ` <em class="src">${item.fichiers.map(esc).join(" · ")}</em>` : ""}</li>`).join("")}</ul>`
@@ -599,7 +632,13 @@ function renderPieces() {
     const extracted = document.extracted || {};
     const qualify = document.status === "a_qualifier" || document.status === "devise" ? `<div class="actions">${["client", "Facture client", "fournisseur", "Facture fournisseur", "immobilisation", "Immobilisation", "encaissement", "Encaissement", "decaissement", "Décaissement"].reduce((html, item, index, all) => index % 2 ? html : html + `<button type="button" class="ghost" data-action="qualify" data-id="${esc(document.id)}" data-sens="${esc(item)}">${esc(all[index + 1])}</button>`, "")}</div>` : "";
     const force = document.status === "doublon" ? `<button type="button" class="secondary" data-action="force" data-id="${esc(document.id)}">Comptabiliser malgré l'alerte</button>` : "";
-    return `<article class="piece"><div><strong>${esc(document.filename)}</strong> <span class="status ${esc(document.status)}">${esc(statusLabel[document.status] || document.status)}</span><div class="note">${esc(extracted.partie || "")} ${extracted.numero ? "· " + esc(extracted.numero) : ""} ${extracted.ttc != null ? "· " + money(extracted.ttc) + " XOF" : ""}</div>${document.excerpt ? `<pre>${esc(document.excerpt)}</pre>` : ""}${qualify}</div><div class="actions"><a class="ghost" href="/api/documents/${esc(document.id)}/file">Télécharger</a>${force}<button type="button" class="danger" data-action="delete-doc" data-id="${esc(document.id)}">Supprimer</button></div></article>`;
+    const origin = extracted.devise_origine ? ` · ${extracted.montant_origine} ${esc(extracted.devise_origine)}` : "";
+    const amount = extracted.ttc == null
+      ? ""
+      : extracted.devise_origine || !extracted.devise || extracted.devise === "XOF"
+        ? ` · ${money(extracted.ttc)} XOF`
+        : ` · ${extracted.ttc} ${esc(extracted.devise)}`;
+    return `<article class="piece"><div><strong>${esc(document.filename)}</strong> <span class="status ${esc(document.status)}">${esc(statusLabel[document.status] || document.status)}</span><div class="note">${esc(extracted.partie || "")} ${extracted.numero ? "· " + esc(extracted.numero) : ""}${amount}${origin}</div>${document.excerpt ? `<pre>${esc(document.excerpt)}</pre>` : ""}${qualify}</div><div class="actions"><a class="ghost" href="/api/documents/${esc(document.id)}/file">Télécharger</a>${force}<button type="button" class="danger" data-action="delete-doc" data-id="${esc(document.id)}">Supprimer</button></div></article>`;
   }).join("") : "<p>Aucune pièce importée.</p>";
   const alertCards = alerts.length ? alerts.map((alert) => `<article class="banner ${alert.acknowledged ? "" : "alert"}"><div>${esc(alert.message)}</div><div class="files">${(alert.files || []).map((name) => `<span>${esc(name)}</span>`).join("")}</div>${alert.acknowledged ? "" : `<button type="button" class="ghost" data-action="ack" data-id="${esc(alert.id)}">Marquer comme lue</button>`}</article>`).join("") : "<p>Aucune alerte de doublon.</p>";
   return `<section class="card"><div class="card-head"><div><h2>Pièces</h2><p>Le contenu de chaque fichier est lu. Un fichier identique, une même facture ou une opération déjà saisie déclenche une alerte et n'entre pas dans les états.</p></div><button type="button" class="primary" data-action="import">Importer des pièces</button></div>${cards}</section><section class="card"><h2>Alertes de doublon</h2>${alertCards}</section>`;
@@ -621,8 +660,11 @@ function shell() {
   const links = NAV.map(([id, label]) => `<button type="button" data-action="nav" data-route="${id}" class="${route === id ? "on" : ""}">${esc(label)}</button>`).join("");
   const modes = Object.entries(MODE_LABEL).map(([id, label]) => `<button type="button" class="pill ${model.state.affichage.mode === id ? "on" : ""}" data-action="mode" data-mode="${id}">${label}</button>`).join("");
   const yearPills = years().map((year, index) => `<button type="button" class="pill ${yearIndex() === index ? "on" : ""}" data-action="year" data-year="${index}">${year}</button>`).join("");
+  const monthLabels = ["Année", "Jan", "Fév", "Mar", "Avr", "Mai", "Juin", "Juil", "Aoû", "Sep", "Oct", "Nov", "Déc"];
+  const activeMonth = selectedMonth();
+  const monthPills = monthLabels.map((label, index) => `<button type="button" class="pill ${activeMonth === index ? "on" : ""}" data-action="month" data-month="${index}">${label}</button>`).join("");
   const portee = model.state.affichage.portee === "cinq" ? "annee" : "cinq";
-  return `<div class="shell"><aside class="sidebar"><div class="brand"><span class="mark"><i></i></span><div><strong>2TIC</strong><span>États financiers</span></div></div><nav class="nav">${links}</nav><div class="foot">Brouillon de gestion · ${esc(hypothesis.devise)} · non certifié</div></aside><div class="workspace"><header class="topbar"><div><h1>${esc(society.raison_sociale || "Société")}</h1><p>${esc(society.secteur || "")} · exercices ${years()[0]}–${years()[4]}</p></div><div class="top-actions no-print"><button type="button" class="primary ${dirty ? "dirty" : ""}" data-action="save">${dirty ? "Enregistrer" : "Enregistré"}</button><button type="button" class="secondary" data-action="import">Importer des pièces</button><a class="ghost" href="/api/export/xlsx">Excel</a><a class="ghost" href="/api/export/pdf">PDF</a></div></header><div class="view"><div class="actions no-print">${modes}${yearPills}<button type="button" class="pill" data-action="portee" data-portee="${portee}">${model.state.affichage.portee === "cinq" ? "Vue 5 ans" : "Vue annuelle"}</button><button type="button" class="ghost" data-action="demo">Exemple</button><button type="button" class="ghost" data-action="reset">Réinitialiser</button></div>${dirty ? `<div class="banner dirty">Modifications non enregistrées.</div>` : ""}<div id="view">${(PAGES[route] || renderDashboard)()}</div></div></div></div>`;
+  return `<div class="shell"><aside class="sidebar"><div class="brand"><span class="mark"><i></i></span><div><strong>2TIC</strong><span>États financiers</span></div></div><nav class="nav">${links}</nav><div class="foot">Brouillon de gestion · ${esc(hypothesis.devise)} · non certifié</div></aside><div class="workspace"><header class="topbar"><div><h1>${esc(society.raison_sociale || "Société")}</h1><p>${esc(society.secteur || "")} · exercices ${years()[0]}–${years()[4]}</p></div><div class="top-actions no-print"><button type="button" class="primary ${dirty ? "dirty" : ""}" data-action="save">${dirty ? "Enregistrer" : "Enregistré"}</button><button type="button" class="secondary" data-action="import">Importer des pièces</button><a class="ghost" href="/api/export/xlsx">Excel</a><a class="ghost" href="/api/export/pdf">PDF</a></div></header><div class="view"><div class="actions no-print">${modes}${yearPills}${monthPills}<button type="button" class="pill" data-action="portee" data-portee="${portee}">${model.state.affichage.portee === "cinq" ? "Vue 5 ans" : "Vue annuelle"}</button><button type="button" class="ghost" data-action="demo">Exemple</button><button type="button" class="ghost" data-action="reset">Réinitialiser</button></div>${dirty ? `<div class="banner dirty">Modifications non enregistrées.</div>` : ""}<div id="view">${(PAGES[route] || renderDashboard)()}</div></div></div></div>`;
 }
 function render() {
   document.getElementById("app").innerHTML = shell();
@@ -736,11 +778,12 @@ async function onClick(event) {
     else if (action === "decl-final") { document.getElementById("finalized-picker").click(); }
     else if (action === "decl-save" || action === "decl-validate") {
       await postDeclaration(button.dataset.id, action === "decl-save" ? "enregistrer" : "valider");
-    } else if (action === "mode" || action === "year" || action === "portee") {
+    } else if (action === "mode" || action === "year" || action === "month" || action === "portee") {
       await saveOpenDeclarations();
       readDom();
       if (action === "mode") model.state.affichage.mode = button.dataset.mode;
       if (action === "year") model.state.affichage.annee = Number(button.dataset.year);
+      if (action === "month") model.state.affichage.mois = Number(button.dataset.month);
       if (action === "portee") model.state.affichage.portee = button.dataset.portee;
       dirty = true;
       await persist();

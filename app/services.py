@@ -32,6 +32,20 @@ def snapshot() -> dict:
         "declarations": declarations.public_list(state, statements),
         "declarations_finalisees": store.list_finalized(),
         "ameliorations": AMELIORATIONS,
+        "calendrier": _calendar(),
+    }
+
+
+def _calendar() -> dict:
+    from .declarations import app_today
+    from .reference_declarations import shift_month
+
+    current = app_today()
+    year, month = shift_month(current.year, current.month, -1)
+    return {
+        "aujourdhui": current.isoformat(),
+        "annee_declaration": year,
+        "mois_declaration": month,
     }
 
 
@@ -308,6 +322,12 @@ def _import_one(state, priors, filename, payload, company, rate) -> dict:
         duplicate["id"] = new_id()
         store.insert_alert(duplicate)
         alerts.append(duplicate)
+    elif parsed.get("devise") == "EUR":
+        _convert_euro(state, parsed, warnings, safe_name)
+        if parsed.get("sens") == "a_qualifier":
+            document["status"] = "a_qualifier"
+        else:
+            _apply_parsed(state, document, parsed, warnings, alerts)
     elif parsed.get("devise") not in {"", "XOF"}:
         document["status"] = "devise"
         message = (
@@ -348,6 +368,30 @@ def _import_one(state, priors, filename, payload, company, rate) -> dict:
         "warnings": warnings,
         "prior": prior,
     }
+
+
+def _convert_euro(state: dict, parsed: dict, warnings: list, filename: str) -> None:
+    """Le franc CFA a une parité fixe avec l'euro : 1 EUR = 655,957 XOF."""
+    parite = float(state["hypotheses"].get("parite_eur") or 655.957)
+    origine = parsed.get("ttc")
+    for key in ("montant_ht", "tva", "ttc"):
+        if parsed.get(key) is not None:
+            parsed[key] = money(float(parsed[key]) * parite)
+    parsed["montant_origine"] = origine
+    parsed["devise_origine"] = "EUR"
+    parsed["parite"] = parite
+    parsed["devise"] = "XOF"
+    shown = str(parite).replace(".", ",")
+    warnings.append(
+        {
+            "level": "info",
+            "message": (
+                f"« {filename} » : {origine} EUR convertis au cours fixe "
+                f"1 EUR = {shown} XOF, soit {parsed.get('ttc')} XOF."
+            ),
+            "files": [filename],
+        }
+    )
 
 
 def _apply_parsed(state: dict, document: dict, parsed: dict, warnings: list, alerts: list | None = None) -> None:
@@ -410,7 +454,8 @@ def _insert_invoice(state, document, parsed, collection, warnings):
         )
     else:
         nature = parsed.get("nature") or "externe"
-        state["fournisseurs"].append({**common, "fournisseur": party, "paiement": 0, "nature": nature})
+        paid = bool(parsed.get("reglee"))
+        state["fournisseurs"].append({**common, "fournisseur": party, "paiement": amount_ttc if paid else 0, "nature": nature, "statut": "soldee" if paid else common["statut"]})
         if nature == "immobilisation":
             state["immobilisations"].append(
                 {
@@ -444,6 +489,16 @@ def _insert_invoice(state, document, parsed, collection, warnings):
                 (credit_account, 0, amount_ttc),
             ],
         )
+        if parsed.get("reglee"):
+            _journal(
+                state,
+                document,
+                parsed.get("date") or "",
+                number,
+                party,
+                [(credit_account, amount_ttc, 0), ("521 Banques", 0, amount_ttc)],
+            )
+            _cash(state, document, parsed, amount_ttc, False, f"Règlement {number}")
     if not parsed.get("date"):
         warnings.append(
             {
