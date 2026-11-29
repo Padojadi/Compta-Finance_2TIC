@@ -143,8 +143,11 @@ a.ghost { display: inline-flex; align-items: center; }
 #dropmask {
   position: fixed; inset: 16px; border: 2px dashed var(--clay); border-radius: 24px;
   background: rgba(255, 250, 243, 0.92); display: grid; place-items: center;
-  font-family: var(--serif); font-size: 32px; z-index: 20;
+  font-family: var(--serif); font-size: 32px; z-index: 20; pointer-events: none;
 }
+.lane { align-items: stretch; }
+.lane .ghost { align-self: flex-start; }
+.lane-compact { display: flex; gap: 6px; align-items: center; }
 .hidden { display: none !important; }
 
 .modal { position: fixed; inset: 0; background: rgba(20, 18, 14, 0.46); display: grid; place-items: center; z-index: 30; padding: 18px; }

@@ -437,7 +437,7 @@ function renderDashboard() {
   return `
     ${model.state.demo ? `<div class="banner demo">Jeu de démonstration chargé. Les montants servent à lire les états, ils ne sont pas ceux d'une société réelle.</div>` : ""}
     <div class="kpi-grid">${cards}</div>
-    <section class="card"><div class="card-head"><div><h2>Importer les pièces</h2><p>PDF, Word, JPEG, JPG, PNG, TIFF et scans. Plusieurs fichiers partent en une fois. Le contenu décide s'il s'agit d'une recette ou d'une dépense. Général accepte les deux. Un doublon est signalé avec le nom des fichiers et n'est pas comptabilisé.</p></div></div>${importLanes(false)}</section>
+    <section class="card"><div class="card-head"><div><h2>Importer les pièces</h2><p>PDF, Word, JPEG, JPG, PNG, TIFF, scans, dossier, zip ou rar. Plusieurs fichiers partent en une fois. Le contenu décide s'il s'agit d'une recette ou d'une dépense. Général accepte les deux. Un doublon est signalé avec le nom des fichiers et n'est pas comptabilisé.</p></div></div>${importLanes(false)}</section>
     <section class="card"><h2>Contrôles ${year}</h2>${checks}${openAlerts.length ? `<p class="note">${openAlerts.length} alerte(s) de doublon non lue(s). Voir Pièces et alertes.</p>` : ""}</section>
     <section class="card"><h2>Ce que cet état ajoute au modèle</h2><ul class="list">${(model.ameliorations || []).map((item) => `<li>${esc(item)}</li>`).join("")}</ul></section>`;
 }
@@ -739,25 +739,67 @@ let importVoie = "general";
 
 function importLanes(compact) {
   const lanes = [
-    ["general", "Général (tout)", "Recettes et dépenses. Le contenu de chaque fichier décide."],
-    ["recette", "Recettes", "Chèques, paiements à 2TIC, reçus au nom de Paul Diouf ou d'un autre nom."],
-    ["depense", "Dépenses", "Factures et paiements fournisseurs uniquement."],
+    ["general", "Général (tout)", "Fichiers, dossier, zip ou rar. Recettes et dépenses : le contenu décide."],
+    ["recette", "Recettes", "Chèques, paiements à 2TIC, reçus au nom de Paul Diouf ou d'un autre nom. Dossier, zip ou rar."],
+    ["depense", "Dépenses", "Factures et paiements fournisseurs. Dossier, zip ou rar."],
   ];
-  if (compact) {
-    return `<div class="lanes">${lanes.map(([voie, label]) => `<button type="button" class="secondary" data-action="import" data-voie="${voie}">${label}</button>`).join("")}</div>`;
+  return `<div class="lanes">${lanes.map(([voie, label, hint]) => `<div class="${compact ? "lane lane-compact" : "drop lane"}" data-voie="${voie}"><button type="button" class="${compact ? "secondary" : ""}" data-action="import" data-voie="${voie}"><strong>${label}</strong>${compact ? "" : `<span>${hint}</span>`}</button><button type="button" class="ghost" data-action="import-folder" data-voie="${voie}">Dossier</button></div>`).join("")}</div>`;
+}
+
+function readBatch(reader) {
+  return new Promise((resolve, reject) => {
+    const all = [];
+    const next = () => reader.readEntries((batch) => {
+      if (!batch.length) resolve(all);
+      else { all.push(...batch); next(); }
+    }, reject);
+    next();
+  });
+}
+
+async function filesFromEntry(entry) {
+  if (!entry) return [];
+  if (entry.isFile) {
+    const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
+    const name = String(entry.fullPath || file.name).replace(/^\/+/, "");
+    return [{ file, name }];
   }
-  return `<div class="lanes">${lanes.map(([voie, label, hint]) => `<button type="button" class="drop" data-action="import" data-voie="${voie}"><strong>${label}</strong><span>${hint}</span></button>`).join("")}</div>`;
+  if (entry.isDirectory) {
+    const children = await readBatch(entry.createReader());
+    const found = [];
+    for (const child of children) found.push(...await filesFromEntry(child));
+    return found;
+  }
+  return [];
+}
+
+async function collectDropped(dataTransfer) {
+  const items = [...(dataTransfer?.items || [])];
+  const entries = items.map((item) => item.webkitGetAsEntry && item.webkitGetAsEntry()).filter(Boolean);
+  if (entries.length) {
+    const found = [];
+    for (const entry of entries) found.push(...await filesFromEntry(entry));
+    if (found.length) return found;
+  }
+  return [...(dataTransfer?.files || [])];
+}
+
+function namedUploads(fileList) {
+  return [...fileList].map((item) => {
+    if (item && item.file) return item;
+    return { file: item, name: item.webkitRelativePath || item.name };
+  }).filter((item) => item.file);
 }
 
 async function upload(fileList, voie) {
-  const files = [...fileList];
-  if (!files.length) return;
+  const named = namedUploads(fileList);
+  if (!named.length) return;
   if (declDirty) await saveOpenDeclarations();
   if (dirty) await persist();
   const body = new FormData();
   body.append("voie", voie || "general");
-  files.forEach((file) => body.append("files", file));
-  toast(`Lecture de ${files.length} fichier${files.length > 1 ? "s" : ""}…`);
+  named.forEach((item) => body.append("files", item.file, item.name));
+  toast(`Lecture de ${named.length} fichier${named.length > 1 ? "s" : ""}…`);
   const payload = await api("/api/import", { method: "POST", body });
   model = payload;
   dirty = false;
@@ -765,7 +807,7 @@ async function upload(fileList, voie) {
   render();
   const notices = [...(payload.new_alerts || []), ...(payload.warnings || [])];
   if (notices.length) showNotice(notices, payload.new_alerts?.length ? "Doublon détecté" : "Lecture des pièces");
-  else toast(`${files.length} fichier${files.length > 1 ? "s" : ""} pris en compte. Les déclarations ont été mises à jour.`);
+  else toast(`${named.length} fichier${named.length > 1 ? "s" : ""} pris en compte. Les déclarations ont été mises à jour.`);
   if (notices.length) toast("Les déclarations ont été mises à jour à partir des pièces.");
 }
 async function onClick(event) {
@@ -779,6 +821,7 @@ async function onClick(event) {
     return;
   }
   if (action === "import") { importVoie = button.dataset.voie || "general"; document.getElementById("picker").click(); return; }
+  if (action === "import-folder") { importVoie = button.dataset.voie || "general"; document.getElementById("folder-picker").click(); return; }
   if (action === "nav") {
     if (button.dataset.route === route) return;
     busy = true;
@@ -934,21 +977,27 @@ function wire() {
       busy = false;
     }
   });
-  document.getElementById("picker").addEventListener("change", async (event) => {
+  async function onPicked(event) {
     const files = [...event.target.files];
     event.target.value = "";
     if (!files.length) return;
     busy = true;
     try { await upload(files, importVoie); } catch (error) { if (!error.auth) toast(error.message); } finally { busy = false; }
-  });
+  }
+  document.getElementById("picker").addEventListener("change", onPicked);
+  document.getElementById("folder-picker").addEventListener("change", onPicked);
   const mask = document.getElementById("dropmask");
   window.addEventListener("dragover", (event) => { event.preventDefault(); mask.classList.remove("hidden"); });
   window.addEventListener("drop", async (event) => {
     event.preventDefault();
     mask.classList.add("hidden");
-    if (!event.dataTransfer?.files?.length) return;
+    const voie = event.target.closest?.("[data-voie]")?.dataset.voie || "general";
+    let entries = [];
+    try { entries = await collectDropped(event.dataTransfer); }
+    catch (error) { toast(error.message || "Le dossier n'a pas pu être lu."); return; }
+    if (!entries.length) return;
     busy = true;
-    try { await upload(event.dataTransfer.files, "general"); } catch (error) { if (!error.auth) toast(error.message); } finally { busy = false; }
+    try { await upload(entries, voie); } catch (error) { if (!error.auth) toast(error.message); } finally { busy = false; }
   });
   mask.addEventListener("dragleave", () => mask.classList.add("hidden"));
   window.addEventListener("keydown", (event) => { if (event.key === "Escape") closeModal(); });

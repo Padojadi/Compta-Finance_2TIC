@@ -6,6 +6,7 @@ import uuid
 from pathlib import Path
 
 from .catalog import AMELIORATIONS, normalize_state
+from .archives import ArchiveError, display_name, expand_uploads
 from .duplicates import find_duplicate, fingerprint, sha256_bytes, tokens
 from .engine import build_statements
 from .extract import ExtractError, extract_text
@@ -177,10 +178,17 @@ def load_demo() -> dict:
 def import_files(uploads: list[tuple[str, bytes]], voie: str = "general") -> dict:
     if not uploads:
         raise ValueError("Aucun fichier reçu.")
-    if len(uploads) > 25:
-        raise ValueError("25 fichiers au maximum par envoi.")
+    if len(uploads) > 200:
+        raise ValueError("200 fichiers au maximum par envoi.")
     if voie not in {"general", "recette", "depense"}:
         raise ValueError("Choisissez Général, Recettes ou Dépenses.")
+    try:
+        uploads, unpack_warnings = expand_uploads(uploads)
+    except ArchiveError as error:
+        raise ValueError(str(error)) from error
+    if not uploads:
+        message = unpack_warnings[0]["message"] if unpack_warnings else "Aucun document à lire."
+        raise ValueError(message)
     state = store.load_state()
     company = state["societe"]["raison_sociale"]
     rate = state["hypotheses"]["tva"]
@@ -197,7 +205,7 @@ def import_files(uploads: list[tuple[str, bytes]], voie: str = "general") -> dic
     result = snapshot()
     result["imported"] = imported
     result["new_alerts"] = alerts
-    result["warnings"] = warnings
+    result["warnings"] = unpack_warnings + warnings
     return result
 
 
@@ -271,7 +279,7 @@ def remove_document(document_id: str) -> dict:
 
 
 def _import_one(state, priors, filename, payload, company, rate, voie: str = "general") -> dict:
-    safe_name = Path(filename or "piece").name
+    safe_name = display_name(filename)
     try:
         extracted = extract_text(safe_name, payload)
     except ExtractError as error:

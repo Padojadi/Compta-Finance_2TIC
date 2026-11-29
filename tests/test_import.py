@@ -1,4 +1,8 @@
 import io
+import shutil
+import subprocess
+import zipfile
+from pathlib import Path
 
 import docx
 from fastapi.testclient import TestClient
@@ -189,6 +193,67 @@ def test_api_revenue_button_sends_the_lane():
     body = response.json()
     assert body["state"]["fournisseurs"] == []
     assert "facture-orange.docx" in body["warnings"][0]["message"]
+
+
+def _zip(entries: dict[str, bytes]) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name, payload in entries.items():
+            archive.writestr(name, payload)
+    return buffer.getvalue()
+
+
+def test_zip_on_revenue_reads_each_file_refuses_an_expense_and_names_a_duplicate():
+    archive = _zip(
+        {
+            "recu-aminata.docx": _docx(RECEIPT),
+            "facture-orange.docx": _docx(SUPPLIER),
+            "copie-recu.docx": _docx(RECEIPT),
+            "notes.txt": b"a ignorer",
+        }
+    )
+    result = import_files([("pieces.zip", archive)], "recette")
+    assert sum(row["encaissements"] for row in result["state"]["tresorerie"]) == 250_000
+    assert result["state"]["fournisseurs"] == []
+    refused = next(item for item in result["warnings"] if "facture-orange.docx" in item["message"])
+    assert "pieces.zip/facture-orange.docx" in refused["message"]
+    assert "dépense" in refused["message"]
+    duplicate = result["new_alerts"][0]["message"]
+    assert "pieces.zip/copie-recu.docx" in duplicate
+    assert "pieces.zip/recu-aminata.docx" in duplicate
+    assert any("notes.txt" in item["message"] for item in result["warnings"])
+
+
+def test_rar_on_expenses_books_the_supplier_invoice_and_refuses_revenue():
+    if not shutil.which("rar"):
+        return
+    folder = Path("/tmp/compta-rar-src")
+    folder.mkdir(exist_ok=True)
+    (folder / "facture-orange.docx").write_bytes(_docx(SUPPLIER))
+    (folder / "recu-aminata.docx").write_bytes(_docx(RECEIPT))
+    archive = Path("/tmp/compta-pieces.rar")
+    if archive.exists():
+        archive.unlink()
+    subprocess.run(["rar", "a", "-ep", str(archive), str(folder / "facture-orange.docx"), str(folder / "recu-aminata.docx")], check=True, capture_output=True)
+    result = import_files([("pieces.rar", archive.read_bytes())], "depense")
+    assert any("Orange" in row["fournisseur"] for row in result["state"]["fournisseurs"])
+    assert result["state"]["tresorerie"] == []
+    refused = next(item for item in result["warnings"] if "recu-aminata.docx" in item["message"])
+    assert "pieces.rar/recu-aminata.docx" in refused["message"]
+    assert "recette" in refused["message"]
+
+
+def test_general_zip_books_revenue_and_expense():
+    archive = _zip({"facture-sonatel.docx": _docx(INVOICE), "facture-orange.docx": _docx(SUPPLIER)})
+    result = import_files([("lot.zip", archive)], "general")
+    assert any("SONATEL" in row["client"] for row in result["state"]["clients"])
+    assert any("Orange" in row["fournisseur"] for row in result["state"]["fournisseurs"])
+
+
+def test_a_zip_path_cannot_escape_the_archive():
+    archive = _zip({"../facture-orange.docx": _docx(SUPPLIER)})
+    result = import_files([("lot.zip", archive)], "depense")
+    assert result["documents"][0]["filename"] == "lot.zip/facture-orange.docx"
 
 
 def test_sales_invoice_text_still_parses_after_docx_roundtrip():
