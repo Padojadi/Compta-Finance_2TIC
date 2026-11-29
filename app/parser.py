@@ -23,6 +23,18 @@ MONTHS = {
     "novembre": 11,
     "decembre": 12,
     "décembre": 12,
+    "january": 1,
+    "february": 2,
+    "march": 3,
+    "april": 4,
+    "may": 5,
+    "june": 6,
+    "july": 7,
+    "august": 8,
+    "september": 9,
+    "october": 10,
+    "november": 11,
+    "december": 12,
 }
 
 ACTIVITIES = [
@@ -73,10 +85,32 @@ def parse_amount_token(raw: str) -> float | None:
 
 
 def _search_amount(text: str, label: str) -> float | None:
-    match = re.search(label + r"[^0-9]{0,40}" + AMOUNT, text, flags=re.IGNORECASE)
-    if not match:
-        return None
-    return parse_amount_token(match.group(1))
+    for match in re.finditer(label + r"[^0-9]{0,40}" + AMOUNT, text, flags=re.IGNORECASE):
+        start = match.start(1)
+        prefix = text[max(0, start - 4):start]
+        if re.search(r"FR\s*$", prefix, flags=re.IGNORECASE):
+            continue
+        value = parse_amount_token(match.group(1))
+        if value is None or value >= 1_000_000_000:
+            continue
+        return value
+    return None
+
+
+def _percent_pair(text: str) -> tuple[float, float, float] | None:
+    """Deux montants autour d'un taux : la base est celle dont le taux redonne l'autre."""
+    pattern = r"(\d[\d \u00a0.]*,\d{2})\s*€?\s*(\d{1,2}(?:[.,]\d+)?)\s*%\s*(\d[\d \u00a0.]*,\d{2})"
+    for match in re.finditer(pattern, text):
+        left = parse_amount_token(match.group(1))
+        rate = parse_amount_token(match.group(2).replace("%", ""))
+        right = parse_amount_token(match.group(3))
+        if left is None or right is None or not rate:
+            continue
+        if abs(left * rate / 100 - right) <= 0.05:
+            return round(left, 2), round(right, 2), round(left + right, 2)
+        if abs(right * rate / 100 - left) <= 0.05:
+            return round(right, 2), round(left, 2), round(left + right, 2)
+    return None
 
 
 def _clean_party(value: str | None) -> str:
@@ -105,7 +139,14 @@ def _parse_date(text: str) -> str:
             year += 2000 if year < 70 else 1900
         if 1 <= day <= 31 and 1 <= month <= 12 and 1990 <= year <= 2200:
             return f"{year:04d}-{month:02d}-{day:02d}"
-    months = "|".join(sorted(MONTHS, key=len, reverse=True))
+    months = "|".join(sorted({fold(name) for name in MONTHS}, key=len, reverse=True))
+    english = re.search(rf"({months})\s+(\d{{1,2}}),?\s+(\d{{4}})", fold(text), flags=re.IGNORECASE)
+    if english:
+        month = MONTHS.get(english.group(1).lower()) or MONTHS.get(fold(english.group(1)))
+        day = int(english.group(2))
+        year = int(english.group(3))
+        if month and 1 <= day <= 31:
+            return f"{year:04d}-{month:02d}-{day:02d}"
     written = re.search(rf"(\d{{1,2}})\s+({months})\s+(\d{{4}})", fold(text), flags=re.IGNORECASE)
     if written:
         day = int(written.group(1))
@@ -120,14 +161,12 @@ def _reference(text: str, kind: str) -> str:
     if kind == "cheque":
         pattern = r"ch[eè]ques?\s*(?:n[°ºo]|no|num[eé]ro)?\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-\/]{1,30})"
     else:
-        pattern = r"(?:facture|invoice|re[cç]u|quittance|pi[eè]ce)\s*(?:n[°ºo]|no|num[eé]ro|r[eé]f(?:[eé]rence)?)?\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-\/]{1,40})"
-    match = re.search(pattern, text, flags=re.IGNORECASE)
-    if not match:
-        return ""
-    token = match.group(1).strip(" .,:;")
-    if not re.search(r"\d", token):
-        return ""
-    return token[:40]
+        pattern = r"(?:facture|invoice|re[cç]u|quittance|pi[eè]ce)\s*(?:n[°ºo]|no|num(?:[eé]ro|ber)|r[eé]f(?:[eé]rence)?)?\s*[:\-]?\s*([A-Z0-9\-\/]*\d[A-Z0-9\-\/]*)"
+    for match in re.finditer(pattern, text, flags=re.IGNORECASE):
+        token = match.group(1).strip(" .,:;")
+        if re.search(r"\d", token):
+            return token[:40]
+    return ""
 
 
 def _guess_activity(text: str) -> str:
@@ -151,7 +190,9 @@ def _classify(text: str) -> str:
     folded = fold(text)
     if re.search(r"\bcheques?\b", folded):
         return "cheque"
-    if re.search(r"\brecu\b|\bquittance\b", folded):
+    if re.search(r"facture\s*n", folded):
+        return "facture"
+    if re.search(r"\brecu\b|\breceipt\b|\bquittance\b", folded):
         return "recu"
     if re.search(r"\bfacture\b|\binvoice\b", folded):
         return "facture"
@@ -168,6 +209,8 @@ def _currency(text: str) -> str:
         return "USD"
     if re.search(r"\b(xof|fcfa|f cfa|cfa|francs?)\b", folded):
         return "XOF"
+    if re.search(r"\$\s*\d", text):
+        return "USD"
     return ""
 
 
@@ -221,11 +264,29 @@ def parse_document(text: str, company_name: str = "", vat_rate: float = 0.18) ->
     source = text or ""
     kind = _classify(source)
     currency = _currency(source)
-    explicit_zero_vat = bool(re.search(r"tva\s*\(\s*0(?:[.,]0+)?\s*%\s*\)", fold(source)))
+    folded = fold(source)
+    explicit_zero_vat = bool(re.search(r"tva\s*\(\s*0(?:[.,]0+)?\s*%\s*\)", folded) or re.search(r"\bhtva\b", folded))
     hosting = _hosting_net(source)
-    ht = hosting if hosting is not None else _search_amount(source, r"(?:total\s*h\.?\s*t\.?|montant\s*h\.?\s*t\.?|hors\s*taxe)")
-    tva = 0.0 if explicit_zero_vat or hosting is not None else _search_amount(source, r"(?:montant\s*de\s*la\s*)?tva(?:\s*\(?\s*\d{1,2}(?:[.,]\d+)?\s*%\s*\)?)?")
-    ttc = hosting if hosting is not None else _search_amount(source, r"(?:total\s*t\.?\s*t\.?\s*c\.?|montant\s*t\.?\s*t\.?\s*c\.?|net\s*[àa]\s*payer|total\s*[àa]\s*payer)")
+    pair = None if hosting is not None else _percent_pair(source)
+    if pair:
+        ht, tva, ttc = pair
+    else:
+        ht = hosting if hosting is not None else _search_amount(source, r"(?:total\s*h\.?\s*t\.?|montant\s*h\.?\s*t\.?|hors\s*taxe)")
+        tva = 0.0 if explicit_zero_vat or hosting is not None else _search_amount(source, r"(?:montant\s*de\s*la\s*)?tva(?:\s*\(?\s*\d{1,2}(?:[.,]\d+)?\s*%\s*\)?)?")
+        ttc = hosting if hosting is not None else _search_amount(source, r"(?:total\s*t\.?\s*t\.?\s*c\.?|montant\s*t\.?\s*t\.?\s*c\.?|net\s*[àa]\s*payer|total\s*[àa]\s*payer)")
+    if ht is None and explicit_zero_vat:
+        htva_amount = re.search(
+            r"(\d{1,3}(?:[ \u00a0]\d{3})+|\d+)\s*(?:fcfa|f\s*cfa)\s*htva",
+            source,
+            flags=re.IGNORECASE,
+        )
+        if htva_amount:
+            ht = parse_amount_token(htva_amount.group(1))
+    if currency == "USD" and ttc is None and ht is None:
+        dollars = re.search(r"\$\s*(\d+[.,]\d{2})", source)
+        if dollars:
+            ht = ttc = parse_amount_token(dollars.group(1))
+            tva = 0.0
     if ttc is None:
         currency_amount = re.search(AMOUNT + r"\s*(?:fcfa|xof|f\s*cfa)\b", source, flags=re.IGNORECASE)
         if currency_amount and kind in {"cheque", "recu", "autre", "releve"}:
@@ -243,8 +304,13 @@ def parse_document(text: str, company_name: str = "", vat_rate: float = 0.18) ->
             tva_i = 0.0
             if ht_i is not None:
                 ttc_i = ht_i
+        elif ht_i and tva_i and abs((tva_i / ht_i) - vat_rate) > 0.015:
+            ht_i = round(ht_i + tva_i, 2)
+            tva_i = 0.0
+            ttc_i = ht_i
     else:
-        ht_i, tva_i, ttc_i = reconcile(ht, tva, ttc, 0.0 if explicit_zero_vat else vat_rate)
+        stated_vat = bool(re.search(r"\btva\b", folded))
+        ht_i, tva_i, ttc_i = reconcile(ht, tva, ttc, 0.0 if explicit_zero_vat or not stated_vat else vat_rate)
     billed_to = _party_after(source, r"factur[eé]e?\s+[àa]") or _party_after(source, r"client factur[eé]")
     supplier = _party_after(source, r"fournisseur")
     client = _party_after(source, r"client")
@@ -269,7 +335,10 @@ def parse_document(text: str, company_name: str = "", vat_rate: float = 0.18) ->
             sens = "decaissement"
             party = supplier or party
     elif kind == "facture":
-        if company and billed_to and company in billed_fold:
+        if company and client and company in fold(client):
+            sens = "fournisseur"
+            party = supplier or "Fournisseur"
+        elif company and billed_to and company in billed_fold:
             sens = "fournisseur"
             party = supplier or "Fournisseur"
         elif company and billed_to and company not in billed_fold:
@@ -283,9 +352,31 @@ def parse_document(text: str, company_name: str = "", vat_rate: float = 0.18) ->
             party = client
         else:
             sens = "a_qualifier"
-    if kind == "facture" and "ligne web services" in fold(source):
+    issuer = ""
+    if "ligne web services" in folded:
+        issuer = "Ligne Web Services"
+    elif "cardalis" in folded:
+        issuer = "Cardalis"
+    elif "teranga digital" in folded:
+        issuer = "Teranga Digital Services"
+    elif "fabakhaira" in folded:
+        issuer = "Fabakhaira"
+    elif "stackblitz" in folded or "bolt.new" in folded:
+        issuer = "StackBlitz"
+    if issuer and kind == "autre" and (ht is not None or ttc is not None):
+        kind = "facture"
         sens = "fournisseur"
-        party = "Ligne Web Services"
+        party = issuer
+    elif issuer and kind in {"facture", "recu"}:
+        sens = "fournisseur" if kind == "facture" else sens
+        party = issuer
+    net_due = _search_amount(source, r"net\s*[àa]\s*(?:payer|devoir)")
+    acompte = _search_amount(source, r"acompte")
+    settled = bool(
+        re.search(r"pay[eé]e?\s+le|date\s+paid|paiement\s+re[cç]u", source, flags=re.IGNORECASE)
+        or net_due == 0
+        or (acompte and ttc_i is not None and abs(float(acompte) - float(ttc_i)) < 0.05)
+    )
     invoice_number = "" if kind == "cheque" else _reference(source, "piece")
     cheque_number = _reference(source, "cheque") if kind == "cheque" else ""
     confidence = "haute"
@@ -308,7 +399,7 @@ def parse_document(text: str, company_name: str = "", vat_rate: float = 0.18) ->
         "devise": currency or "XOF",
         "activite": _guess_activity(source),
         "nature": _guess_nature(source),
-        "reglee": bool(re.search(r"pay[eé]e?\s+le", source, flags=re.IGNORECASE)),
+        "reglee": settled,
         "confiance": confidence,
         "contrat": _party_after(source, r"(?:contrat|bon de commande)\s*(?:n[°ºo])?"),
     }

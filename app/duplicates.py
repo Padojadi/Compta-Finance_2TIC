@@ -19,6 +19,11 @@ def normalize_ref(value: str) -> str:
     return re.sub(r"[^A-Z0-9]", "", str(value or "").upper())
 
 
+def ref_key(value: str) -> str:
+    """Compare invoice numbers after a common OCR swap of the letter O and the digit 0."""
+    return normalize_ref(value).replace("O", "0")
+
+
 def fingerprint(text: str) -> str | None:
     normalized = fold(text)
     if len(normalized) < 80:
@@ -102,14 +107,14 @@ def find_duplicate(candidate: dict, priors: list[dict]) -> dict | None:
     for prior in priors:
         old_invoice = normalize_ref(prior.get("invoice_number") or "")
         old_cheque = normalize_ref(prior.get("cheque_number") or "")
-        numbers_conflict = bool(new_invoice and old_invoice and new_invoice != old_invoice)
+        numbers_conflict = bool(new_invoice and ref_key(new_invoice) != ref_key(old_invoice))
         cheque_conflict = bool(new_cheque and old_cheque and new_cheque != old_cheque)
         kind = None
         if candidate.get("sha256") and candidate.get("sha256") == prior.get("sha256"):
             kind = "fichier_identique"
         elif new_cheque and old_cheque and new_cheque == old_cheque:
             kind = "cheque"
-        elif new_invoice and old_invoice and new_invoice == old_invoice:
+        elif new_invoice and old_invoice and ref_key(new_invoice) == ref_key(old_invoice):
             kind = "facture"
         elif not numbers_conflict and not cheque_conflict and candidate.get("fingerprint") and candidate.get("fingerprint") == prior.get("fingerprint"):
             kind = "contenu_identique"

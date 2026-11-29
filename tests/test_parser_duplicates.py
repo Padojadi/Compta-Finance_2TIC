@@ -174,3 +174,159 @@ def test_identical_file_alert_names_both_files():
     assert "au fichier « facture-a.docx »" in alert["message"]
     assert "facture-b.docx" in alert["message"]
     assert alert["files"] == ["facture-b.docx", "facture-a.docx"]
+
+
+CARDALIS = """
+Facture N° : FA2503936
+04/07/25
+SARL CARDALIS
+PAUL DOMINIQUE JACQUES DIOUF
+418,00 € 20% 83,60 €
+Net à Payer 00,00 €
+Totaux en Euros
+"""
+
+TERANGA = """
+TERANGA DIGITAL SERVICES
+Facture N°01220625
+Le 22/06/2025
+Client : 2TIC
+TOTAL  150 000 FCFA
+La présente facture est arrêtée à Cent cinquante mille Francs CFA HTVA (150 000 FCFA HTVA).
+"""
+
+FABAKHAIRA = """
+FABAKHAIRA EQUIPEMENT ET SERVICE TELECOMS
+Date CLIENT
+28/06/2025 NOM 2TIC
+Net à payer 1 000 000 F CFA
+"""
+
+
+def test_cardalis_euro_invoice_keeps_the_french_vat_inside_the_cost():
+    parsed = parse_document(CARDALIS, "2TIC", 0.18)
+    assert parsed["numero"] == "FA2503936"
+    assert parsed["date"] == "2025-07-04"
+    assert parsed["partie"] == "Cardalis"
+    assert parsed["sens"] == "fournisseur"
+    assert parsed["devise"] == "EUR"
+    assert parsed["montant_ht"] == 501.60
+    assert parsed["tva"] == 0
+    assert parsed["ttc"] == 501.60
+    assert parsed["reglee"] is True
+
+
+def test_teranga_invoice_to_2tic_is_a_supplier_charge_without_vat():
+    parsed = parse_document(TERANGA, "2TIC", 0.18)
+    assert parsed["numero"] == "01220625"
+    assert parsed["date"] == "2025-06-22"
+    assert parsed["sens"] == "fournisseur"
+    assert parsed["partie"] == "Teranga Digital Services"
+    assert parsed["montant_ht"] == 150_000
+    assert parsed["tva"] == 0
+    assert parsed["ttc"] == 150_000
+
+
+def test_a_numbered_invoice_is_not_the_same_operation_as_an_unnumbered_one():
+    alert = find_duplicate(
+        {
+            "filename": "Invoice-MOMYXD4J-0002_aa1c.pdf",
+            "sha256": "b",
+            "fingerprint": "fp-b",
+            "tokens": set(),
+            "invoice_number": "MOMYXD4J-0002",
+            "cheque_number": "",
+            "party": "StackBlitz",
+            "date": "2025-12-20",
+            "amount": 25,
+        },
+        [
+            {
+                "filename": "Invoice-MOMYXD4J-0001_0d35.pdf",
+                "sha256": "a",
+                "fingerprint": "fp-a",
+                "tokens": set(),
+                "invoice_number": "",
+                "cheque_number": "",
+                "party": "StackBlitz",
+                "date": "2025-12-20",
+                "amount": 25,
+            }
+        ],
+    )
+    assert alert is None
+
+
+def test_english_invoice_number_is_kept():
+    parsed = parse_document(
+        "Invoice number MOMYXD4J-0002\nDate of issue December 20, 2025\n$25.00 USD\nStackBlitz",
+        "2TIC",
+        0.18,
+    )
+    assert parsed["numero"] == "MOMYXD4J-0002"
+    assert parsed["date"] == "2025-12-20"
+    assert parsed["devise"] == "USD"
+    assert parsed["ttc"] == 25
+
+
+def test_a_dollar_amount_without_the_word_usd_is_kept_in_dollars():
+    parsed = parse_document(
+        "Receipt\n\nInvoice number MOMYXD4J-0005\nDate paid April 17, 2026\n$25.00 paid on April 17, 2026\nStackBlitz",
+        "2TIC",
+        0.18,
+    )
+    assert parsed["numero"] == "MOMYXD4J-0005"
+    assert parsed["devise"] == "USD"
+    assert parsed["ttc"] == 25
+    assert parsed["date"] == "2026-04-17"
+
+
+def test_a_zero_read_as_the_letter_o_is_the_same_invoice():
+    alert = find_duplicate(
+        {
+            "filename": "Receipt-2521-1187_fcf0.pdf",
+            "sha256": "r",
+            "fingerprint": "fp-r",
+            "tokens": set(),
+            "invoice_number": "CHONMAKB-0001",
+            "cheque_number": "",
+            "party": "StackBlitz",
+            "date": "2026-03-19",
+            "amount": 30,
+        },
+        [
+            {
+                "filename": "Invoice-CH0NMAKB-0001_9e2e.pdf",
+                "sha256": "i",
+                "fingerprint": "fp-i",
+                "tokens": set(),
+                "invoice_number": "CH0NMAKB-0001",
+                "cheque_number": "",
+                "party": "StackBlitz",
+                "date": "2026-03-19",
+                "amount": 30,
+            }
+        ],
+    )
+    assert alert is not None
+    assert "Receipt-2521-1187_fcf0.pdf" in alert["message"]
+    assert "Invoice-CH0NMAKB-0001_9e2e.pdf" in alert["message"]
+
+
+def test_a_title_line_does_not_hide_the_invoice_number():
+    parsed = parse_document(
+        "Invoice\n\nInvoice number MOMYXD4J-0002\nDate of issue December 20, 2025\n$25.00 USD\nStackBlitz",
+        "2TIC",
+        0.18,
+    )
+    assert parsed["numero"] == "MOMYXD4J-0002"
+
+
+def test_fabakhaira_net_is_not_split_into_invented_vat():
+    parsed = parse_document(FABAKHAIRA, "2TIC", 0.18)
+    assert parsed["date"] == "2025-06-28"
+    assert parsed["partie"] == "Fabakhaira"
+    assert parsed["sens"] == "fournisseur"
+    assert parsed["ttc"] == 1_000_000
+    assert parsed["tva"] == 0
+    assert parsed["reglee"] is False

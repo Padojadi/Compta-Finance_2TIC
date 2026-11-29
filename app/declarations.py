@@ -273,6 +273,14 @@ def _sync_months(state: dict, statements: dict) -> None:
         _file_previous_month(
             state, statements, template, target_year, target_month, source_year, source_month
         )
+        for year, month in _months_with_entries(state):
+            if (year, month) == (target_year, target_month):
+                continue
+            draft = store.get_declaration(template_id, year, month)
+            if draft and draft["status"] in {"valide", "reference"}:
+                continue
+            if _month_has_entries(state, year, month):
+                _fill_month_from_books(state, statements, template, year, month, draft)
 
 
 def _install_reference(template: dict, row: dict) -> None:
@@ -390,6 +398,20 @@ def _month_context(state: dict, statements: dict, year: int, month: int) -> dict
     context["fin_periode"] = _period_value("fin", year, month)
     context["mois_activite"] = 1
     return context
+
+
+def _months_with_entries(state: dict) -> list[tuple[int, int]]:
+    found = set()
+    rows = list(state.get("clients") or []) + list(state.get("fournisseurs") or [])
+    for row in rows:
+        raw = str(row.get("date_facture") or "")
+        if len(raw) >= 7 and raw[4] == "-" and (money(row.get("montant_ht")) or money(row.get("tva"))):
+            found.add((int(raw[:4]), int(raw[5:7])))
+    for row in state.get("immobilisations") or []:
+        raw = str(row.get("date_acquisition") or "")
+        if len(raw) >= 7 and raw[4] == "-" and money(row.get("valeur_brute")):
+            found.add((int(raw[:4]), int(raw[5:7])))
+    return sorted(found)
 
 
 def _month_has_entries(state: dict, year: int, month: int) -> bool:
