@@ -1,0 +1,311 @@
+{
+  "id": "cel-va",
+  "titre": "CEL sur la valeur ajoutée",
+  "organisme": "DGID — contribution économique locale sur la valeur ajoutée",
+  "fichier": "declaration-cel-va.pdf",
+  "champs": [
+    {
+      "id": "ninea",
+      "label": "NINEA",
+      "type": "text",
+      "source": "societe.ninea",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": null
+    },
+    {
+      "id": "nom",
+      "label": "Nom du contribuable",
+      "type": "text",
+      "source": "societe.raison_sociale",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": null
+    },
+    {
+      "id": "centre_fiscal",
+      "label": "Centre fiscal",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": null
+    },
+    {
+      "id": "centre_perception",
+      "label": "Centre de perception",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "etablissement",
+      "label": "Établissement",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "objet",
+      "label": "Objet imposable",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "periode",
+      "label": "Période d'imposition",
+      "type": "text",
+      "source": "exercice",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": null
+    },
+    {
+      "id": "debut",
+      "label": "Début de la période",
+      "type": "text",
+      "source": "debut_periode",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": null
+    },
+    {
+      "id": "fin",
+      "label": "Fin de la période",
+      "type": "text",
+      "source": "fin_periode",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": null
+    },
+    {
+      "id": "date_limite_depot",
+      "label": "Date limite de dépôt",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "date_limite_paiement",
+      "label": "Date limite de paiement",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "date_soumission",
+      "label": "Date de soumission",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "adresse",
+      "label": "Adresse de correspondance",
+      "type": "text",
+      "source": "societe.adresse",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": null
+    },
+    {
+      "id": "localisation",
+      "label": "Localisation",
+      "type": "text",
+      "source": "societe.adresse",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "numero_document",
+      "label": "N° document",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "l5",
+      "label": "L5 — Chiffre d'affaires de l'exercice précédent",
+      "type": "money",
+      "source": "ca_precedent",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 5
+    },
+    {
+      "id": "l10",
+      "label": "L10 — Valeur ajoutée déclarée",
+      "type": "money",
+      "source": "valeur_ajoutee",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 10
+    },
+    {
+      "id": "l15",
+      "label": "L15 — Valeur ajoutée imposable maximum",
+      "type": "money",
+      "source": "valeur_ajoutee",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 15
+    },
+    {
+      "id": "l20",
+      "label": "L20 — Entreprise exonérée de CEL ? (OUI ou NON)",
+      "type": "text",
+      "source": "const:NON",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 20
+    },
+    {
+      "id": "l25",
+      "label": "L25 — Activité à faible marge ou à prix réglementé ? (OUI ou NON)",
+      "type": "text",
+      "source": "const:NON",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 25
+    },
+    {
+      "id": "l30",
+      "label": "L30 — Exploitant agréé de réseau de télécommunications ouvert au public ? (OUI ou NON)",
+      "type": "text",
+      "source": "const:NON",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 30
+    },
+    {
+      "id": "l35",
+      "label": "L35 — Exploitant d'installations portuaires ? (OUI ou NON)",
+      "type": "text",
+      "source": "const:NON",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 35
+    },
+    {
+      "id": "l40",
+      "label": "L40 — Entreprise sous régime du réel simplifié ? (OUI ou NON)",
+      "type": "text",
+      "source": "const:NON",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 40
+    },
+    {
+      "id": "l45",
+      "label": "L45 — Contribution minimale au taux de 0,15%",
+      "type": "money",
+      "source": null,
+      "formule": "si(l25,0,si(l30,0,si(l35,0,l5*0.0015)))",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 45
+    },
+    {
+      "id": "l50",
+      "label": "L50 — Contribution minimale au taux de 0,075%",
+      "type": "money",
+      "source": null,
+      "formule": "si(l25,l5*0.00075,0)",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 50
+    },
+    {
+      "id": "l95",
+      "label": "L95 — Montant de la contribution à 1%",
+      "type": "money",
+      "source": null,
+      "formule": "si(l20,0,si(l25,0,si(l30,0,si(l35,0,l10*0.01))))",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 95
+    },
+    {
+      "id": "l105",
+      "label": "L105 — Montant de l'impôt à payer",
+      "type": "money",
+      "source": null,
+      "formule": "l95+l45+l50",
+      "formule_sauf": [
+        "l30",
+        "l35"
+      ],
+      "facultatif": false,
+      "ligne": 105
+    },
+    {
+      "id": "l115",
+      "label": "L115 — Annexe générale",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "l120",
+      "label": "L120 — Annexe assurances",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "l125",
+      "label": "L125 — Annexe banques",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    }
+  ]
+}

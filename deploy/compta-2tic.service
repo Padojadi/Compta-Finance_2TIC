@@ -1,0 +1,16 @@
+[Unit]
+Description=Compta 2TIC — états financiers
+After=network.target
+
+[Service]
+Type=simple
+User=compta
+Group=compta
+WorkingDirectory=/opt/compta-2tic
+EnvironmentFile=/etc/compta-2tic.env
+ExecStart=/opt/compta-2tic/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8080
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

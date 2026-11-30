@@ -1,0 +1,8 @@
+data/
+formulaire declarations renseigné/*
+!formulaire declarations renseigné/.gitkeep
+__pycache__/
+.pytest_cache/
+*.pyc
+.venv/
+*.sqlite

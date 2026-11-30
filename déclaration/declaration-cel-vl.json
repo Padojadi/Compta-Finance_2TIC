@@ -1,0 +1,348 @@
+{
+  "id": "cel-vl",
+  "titre": "CEL sur la valeur locative",
+  "organisme": "DGID — contribution économique locale sur la valeur locative",
+  "fichier": "declaration-cel-vl.pdf",
+  "champs": [
+    {
+      "id": "ninea",
+      "label": "NINEA",
+      "type": "text",
+      "source": "societe.ninea",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": null
+    },
+    {
+      "id": "nom",
+      "label": "Nom du contribuable",
+      "type": "text",
+      "source": "societe.raison_sociale",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": null
+    },
+    {
+      "id": "centre_fiscal",
+      "label": "Centre fiscal",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": null
+    },
+    {
+      "id": "centre_perception",
+      "label": "Centre de perception",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "etablissement",
+      "label": "Établissement",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "objet",
+      "label": "Objet imposable",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "periode",
+      "label": "Période d'imposition",
+      "type": "text",
+      "source": "exercice",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": null
+    },
+    {
+      "id": "debut",
+      "label": "Début de la période",
+      "type": "text",
+      "source": "debut_periode",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": null
+    },
+    {
+      "id": "fin",
+      "label": "Fin de la période",
+      "type": "text",
+      "source": "fin_periode",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": null
+    },
+    {
+      "id": "date_limite_depot",
+      "label": "Date limite de dépôt",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "date_limite_paiement",
+      "label": "Date limite de paiement",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "date_soumission",
+      "label": "Date de soumission",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "adresse",
+      "label": "Adresse de correspondance",
+      "type": "text",
+      "source": "societe.adresse",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": null
+    },
+    {
+      "id": "localisation",
+      "label": "Localisation",
+      "type": "text",
+      "source": "societe.adresse",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "numero_document",
+      "label": "N° document",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "l5",
+      "label": "L5 — Valeur brute des terrains imposables inscrits à l'actif du bilan",
+      "type": "money",
+      "source": "immo_terrains",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 5
+    },
+    {
+      "id": "l10",
+      "label": "L10 — Valeur brute des constructions imposables inscrites à l'actif du bilan",
+      "type": "money",
+      "source": "immo_constructions",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 10
+    },
+    {
+      "id": "l15",
+      "label": "L15 — Valeur brute des agencements et installations imposables inscrits à l'actif du bilan",
+      "type": "money",
+      "source": "immo_agencements",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 15
+    },
+    {
+      "id": "l20",
+      "label": "L20 — Valeur brute totale des terrains, constructions, agencements et installations (L5+L10+L15)",
+      "type": "money",
+      "source": null,
+      "formule": "l5+l10+l15",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 20
+    },
+    {
+      "id": "l25",
+      "label": "L25 — Valeur locative totale des locaux inscrits au bilan (L20×7%)",
+      "type": "money",
+      "source": null,
+      "formule": "l20*0.07",
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": 25
+    },
+    {
+      "id": "l30",
+      "label": "L30 — Société à prépondérance immobilière ? (OUI ou NON)",
+      "type": "text",
+      "source": "const:NON",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 30
+    },
+    {
+      "id": "l35",
+      "label": "L35 — Valeur locative imposable des locaux des sociétés à prépondérance immobilière (L25×40%)",
+      "type": "money",
+      "source": null,
+      "formule": "si(l30,l25*0.40,0)",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 35
+    },
+    {
+      "id": "l40",
+      "label": "L40 — CEL des sociétés à prépondérance immobilière (L35×20%)",
+      "type": "money",
+      "source": null,
+      "formule": "l35*0.20",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 40
+    },
+    {
+      "id": "l45",
+      "label": "L45 — Loyer versé par l'exploitant locataire",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": 45
+    },
+    {
+      "id": "l50",
+      "label": "L50 — Loyer estimé pour les locaux occupés à titre gratuit",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": 50
+    },
+    {
+      "id": "l55",
+      "label": "L55 — Établissements hôteliers et d'hébergement touristique agréés ? (OUI ou NON)",
+      "type": "text",
+      "source": "const:NON",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 55
+    },
+    {
+      "id": "l60",
+      "label": "L60 — CEL des terrains et constructions des établissements hôteliers ((L25×50%)×20%)",
+      "type": "money",
+      "source": null,
+      "formule": "si(l55,l25*0.50*0.20,0)",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 60
+    },
+    {
+      "id": "l65",
+      "label": "L65 — CEL locataire ou occupant à titre gratuit des établissements hôteliers (((L45+L50)×50%)×15%)",
+      "type": "money",
+      "source": null,
+      "formule": "si(l55,(l45+l50)*0.50*0.15,0)",
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": 65
+    },
+    {
+      "id": "l70",
+      "label": "L70 — Loyer perçu par le loueur professionnel",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 70
+    },
+    {
+      "id": "l75",
+      "label": "L75 — CEL loueur professionnel (L70×20%)",
+      "type": "money",
+      "source": null,
+      "formule": "l70*0.20",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 75
+    },
+    {
+      "id": "l80",
+      "label": "L80 — CEL des terrains et constructions inscrits au bilan (L25×20%)",
+      "type": "money",
+      "source": null,
+      "formule": "si(l30,0,si(l55,0,l25*0.20))",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 80
+    },
+    {
+      "id": "l85",
+      "label": "L85 — CEL locataire ou occupant à titre gratuit ((L45+L50)×15%)",
+      "type": "money",
+      "source": null,
+      "formule": "si(l55,0,(l45+l50)*0.15)",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 85
+    },
+    {
+      "id": "l90",
+      "label": "L90 — Nombre de mois d'activité",
+      "type": "money",
+      "source": "mois_activite",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 90
+    },
+    {
+      "id": "l95",
+      "label": "L95 — CEL totale à payer (L40+L60+L65+L75+L80+L85)",
+      "type": "money",
+      "source": null,
+      "formule": "l40+l60+l65+l75+l80+l85",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 95
+    }
+  ]
+}

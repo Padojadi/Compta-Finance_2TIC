@@ -1,0 +1,438 @@
+{
+  "id": "tva",
+  "titre": "Taxe sur la valeur ajoutée",
+  "organisme": "DGID — déclaration de TVA",
+  "fichier": "declaration-tva.pdf",
+  "champs": [
+    {
+      "id": "ninea",
+      "label": "NINEA",
+      "type": "text",
+      "source": "societe.ninea",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": null
+    },
+    {
+      "id": "nom",
+      "label": "Nom du contribuable",
+      "type": "text",
+      "source": "societe.raison_sociale",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": null
+    },
+    {
+      "id": "centre_fiscal",
+      "label": "Centre fiscal",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": null
+    },
+    {
+      "id": "centre_perception",
+      "label": "Centre de perception",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "etablissement",
+      "label": "Établissement",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "objet",
+      "label": "Objet imposable",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "periode",
+      "label": "Période d'imposition",
+      "type": "text",
+      "source": "exercice",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": null
+    },
+    {
+      "id": "debut",
+      "label": "Début de la période",
+      "type": "text",
+      "source": "debut_periode",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": null
+    },
+    {
+      "id": "fin",
+      "label": "Fin de la période",
+      "type": "text",
+      "source": "fin_periode",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": null
+    },
+    {
+      "id": "date_limite_depot",
+      "label": "Date limite de dépôt",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "date_limite_paiement",
+      "label": "Date limite de paiement",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "date_soumission",
+      "label": "Date de soumission",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "adresse",
+      "label": "Adresse de correspondance",
+      "type": "text",
+      "source": "societe.adresse",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": null
+    },
+    {
+      "id": "localisation",
+      "label": "Localisation",
+      "type": "text",
+      "source": "societe.adresse",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "numero_document",
+      "label": "N° document",
+      "type": "text",
+      "source": null,
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": true,
+      "ligne": null
+    },
+    {
+      "id": "l5",
+      "label": "L5 — Montant des opérations",
+      "type": "money",
+      "source": "ca",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 5
+    },
+    {
+      "id": "l10",
+      "label": "L10 — Affaires à l'exportation",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 10
+    },
+    {
+      "id": "l15",
+      "label": "L15 — Affaires réalisées à l'intérieur non taxées",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 15
+    },
+    {
+      "id": "l20",
+      "label": "L20 — Affaires réalisées en suspension de la TVA",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 20
+    },
+    {
+      "id": "l25",
+      "label": "L25 — Total affaires non soumises à la TVA (L10+L15+L20)",
+      "type": "money",
+      "source": null,
+      "formule": "l10+l15+l20",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 25
+    },
+    {
+      "id": "l30",
+      "label": "L30 — Prélèvements et livraisons ou prestations à soi-même",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 30
+    },
+    {
+      "id": "l35",
+      "label": "L35 — Montant total taxable (L5-L25)",
+      "type": "money",
+      "source": null,
+      "formule": "l5-l25",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 35
+    },
+    {
+      "id": "l40",
+      "label": "L40 — Montant taxable — taux réduit",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 40
+    },
+    {
+      "id": "l45",
+      "label": "L45 — Montant taxable — taux normal (L35-L40)",
+      "type": "money",
+      "source": null,
+      "formule": "l35-l40",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 45
+    },
+    {
+      "id": "l50",
+      "label": "L50 — Montant de la TVA — taux réduit (L40×10%)",
+      "type": "money",
+      "source": null,
+      "formule": "l40*0.10",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 50
+    },
+    {
+      "id": "l55",
+      "label": "L55 — Montant de la TVA — taux normal (L45×18%)",
+      "type": "money",
+      "source": null,
+      "formule": "l45*0.18",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 55
+    },
+    {
+      "id": "l60",
+      "label": "L60 — Montant de la TVA brute (L50+L55)",
+      "type": "money",
+      "source": null,
+      "formule": "l50+l55",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 60
+    },
+    {
+      "id": "l65",
+      "label": "L65 — Affaires soumises au précompte",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 65
+    },
+    {
+      "id": "l70",
+      "label": "L70 — Précompte de TVA",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 70
+    },
+    {
+      "id": "l75",
+      "label": "L75 — Imputation de chèques DDI",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 75
+    },
+    {
+      "id": "l76",
+      "label": "L76 — Total des avances (L70+L75)",
+      "type": "money",
+      "source": null,
+      "formule": "l70+l75",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 76
+    },
+    {
+      "id": "l80",
+      "label": "L80 — Montant des importations du mois",
+      "type": "money",
+      "source": "importations",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 80
+    },
+    {
+      "id": "l85",
+      "label": "L85 — TVA acquittée sur les importations du mois",
+      "type": "money",
+      "source": "tva_importations",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 85
+    },
+    {
+      "id": "l90",
+      "label": "L90 — TVA acquittée sur les achats intérieurs du mois",
+      "type": "money",
+      "source": "tva_deductible",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 90
+    },
+    {
+      "id": "l91",
+      "label": "L91 — Déductions sur achats (L85+L90)",
+      "type": "money",
+      "source": null,
+      "formule": "l85+l90",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 91
+    },
+    {
+      "id": "l92",
+      "label": "L92 — Total déductions pour le mois (L76+L91)",
+      "type": "money",
+      "source": null,
+      "formule": "l76+l91",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 92
+    },
+    {
+      "id": "l93",
+      "label": "L93 — Solde total exigible pour la période",
+      "type": "money",
+      "source": null,
+      "formule": "max(0,l60-l92)",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 93
+    },
+    {
+      "id": "l95",
+      "label": "L95 — Montant des remboursements demandés et accordés",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 95
+    },
+    {
+      "id": "l100",
+      "label": "L100 — Crédit de TVA du mois précédent",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 100
+    },
+    {
+      "id": "l105",
+      "label": "L105 — Montant total déductible pour le mois (L70+L75+L85+L90+L100)",
+      "type": "money",
+      "source": null,
+      "formule": "l70+l75+l85+l90+l100",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 105
+    },
+    {
+      "id": "l110",
+      "label": "L110 — Solde total exigible (L60-L105 si positif)",
+      "type": "money",
+      "source": null,
+      "formule": "max(0,l60-l105)",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 110
+    },
+    {
+      "id": "l115",
+      "label": "L115 — Crédit de TVA à reporter (L105-L60 si positif)",
+      "type": "money",
+      "source": null,
+      "formule": "max(0,l105-l60)",
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 115
+    },
+    {
+      "id": "l120",
+      "label": "L120 — Montant des remboursements demandés et en instruction",
+      "type": "money",
+      "source": "const:0",
+      "formule": null,
+      "formule_sauf": [],
+      "facultatif": false,
+      "ligne": 120
+    }
+  ]
+}
