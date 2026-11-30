@@ -140,7 +140,7 @@ def test_general_books_revenue_and_expense_and_still_names_a_duplicate():
     assert "facture-sonatel.docx" in message
 
 
-def test_revenue_button_books_a_receipt_a_cheque_and_a_payment_and_refuses_an_expense():
+def test_revenue_button_books_every_file_as_revenue():
     result = import_files(
         [
             ("recu-aminata.docx", _docx(RECEIPT)),
@@ -153,12 +153,11 @@ def test_revenue_button_books_a_receipt_a_cheque_and_a_payment_and_refuses_an_ex
     incoming = sum(row["encaissements"] for row in result["state"]["tresorerie"])
     assert incoming == 250_000 + 75_000 + 80_000
     assert result["state"]["fournisseurs"] == []
-    refused = next(item for item in result["warnings"] if "facture-orange.docx" in item["message"])
-    assert "dépense" in refused["message"]
-    assert "facture-orange.docx" in refused["files"]
+    assert any("Orange" in row["client"] for row in result["state"]["clients"])
+    assert {item["status"] for item in result["imported"]} == {"importe"}
 
 
-def test_expense_button_books_a_supplier_invoice_and_refuses_revenue():
+def test_expense_button_books_every_file_as_expense():
     result = import_files(
         [
             ("facture-orange.docx", _docx(SUPPLIER)),
@@ -168,12 +167,10 @@ def test_expense_button_books_a_supplier_invoice_and_refuses_revenue():
         "depense",
     )
     assert any("Orange" in row["fournisseur"] for row in result["state"]["fournisseurs"])
-    assert sum(row["decaissements"] for row in result["state"]["tresorerie"]) == 0
+    assert result["state"]["clients"] == []
+    assert sum(row["decaissements"] for row in result["state"]["tresorerie"]) == 500_000 + 250_000
     assert sum(row["encaissements"] for row in result["state"]["tresorerie"]) == 0
-    refused = next(item for item in result["warnings"] if "recu-aminata.docx" in item["message"])
-    assert "recette" in refused["message"]
-    refused_cheque = next(item for item in result["warnings"] if "cheque-orange.docx" in item["message"])
-    assert "recette" in refused_cheque["message"]
+    assert {item["status"] for item in result["imported"]} == {"importe"}
 
 
 STATEMENT = """
@@ -206,12 +203,13 @@ def test_general_books_a_third_party_cheque_and_each_account_credit_as_revenue()
     assert not any(row["debit"] == 5_000 or row["credit"] == 5_000 for row in result["state"]["journal"])
 
 
-def test_a_file_refused_on_one_button_can_be_booked_on_the_other():
-    refused = import_files([("facture-orange.docx", _docx(SUPPLIER))], "recette")
-    assert refused["state"]["fournisseurs"] == []
-    booked = import_files([("facture-orange.docx", _docx(SUPPLIER))], "depense")
-    assert any("Orange" in row["fournisseur"] for row in booked["state"]["fournisseurs"])
-    assert not booked["new_alerts"]
+def test_the_first_button_keeps_the_direction_and_a_second_copy_is_a_duplicate():
+    first = import_files([("facture-orange.docx", _docx(SUPPLIER))], "recette")
+    assert first["state"]["fournisseurs"] == []
+    assert any("Orange" in row["client"] for row in first["state"]["clients"])
+    second = import_files([("facture-orange.docx", _docx(SUPPLIER))], "depense")
+    assert second["state"]["fournisseurs"] == []
+    assert second["new_alerts"]
 
 
 def test_api_revenue_button_sends_the_lane():
@@ -224,7 +222,8 @@ def test_api_revenue_button_sends_the_lane():
     assert response.status_code == 200
     body = response.json()
     assert body["state"]["fournisseurs"] == []
-    assert "facture-orange.docx" in body["warnings"][0]["message"]
+    assert any("Orange" in row["client"] for row in body["state"]["clients"])
+    assert body["imported"][0]["status"] == "importe"
 
 
 def _zip(entries: dict[str, bytes]) -> bytes:
@@ -235,7 +234,7 @@ def _zip(entries: dict[str, bytes]) -> bytes:
     return buffer.getvalue()
 
 
-def test_zip_on_revenue_reads_each_file_refuses_an_expense_and_names_a_duplicate():
+def test_zip_on_revenue_books_each_file_as_revenue_and_names_a_duplicate():
     archive = _zip(
         {
             "recu-aminata.docx": _docx(RECEIPT),
@@ -247,16 +246,14 @@ def test_zip_on_revenue_reads_each_file_refuses_an_expense_and_names_a_duplicate
     result = import_files([("pieces.zip", archive)], "recette")
     assert sum(row["encaissements"] for row in result["state"]["tresorerie"]) == 250_000
     assert result["state"]["fournisseurs"] == []
-    refused = next(item for item in result["warnings"] if "facture-orange.docx" in item["message"])
-    assert "pieces.zip/facture-orange.docx" in refused["message"]
-    assert "dépense" in refused["message"]
+    assert any("Orange" in row["client"] for row in result["state"]["clients"])
     duplicate = result["new_alerts"][0]["message"]
     assert "pieces.zip/copie-recu.docx" in duplicate
     assert "pieces.zip/recu-aminata.docx" in duplicate
     assert any("notes.txt" in item["message"] for item in result["warnings"])
 
 
-def test_rar_on_expenses_books_the_supplier_invoice_and_refuses_revenue():
+def test_rar_on_expenses_books_the_supplier_invoice_and_the_receipt_as_expenses():
     if not shutil.which("rar"):
         return
     folder = Path("/tmp/compta-rar-src")
@@ -269,10 +266,8 @@ def test_rar_on_expenses_books_the_supplier_invoice_and_refuses_revenue():
     subprocess.run(["rar", "a", "-ep", str(archive), str(folder / "facture-orange.docx"), str(folder / "recu-aminata.docx")], check=True, capture_output=True)
     result = import_files([("pieces.rar", archive.read_bytes())], "depense")
     assert any("Orange" in row["fournisseur"] for row in result["state"]["fournisseurs"])
-    assert result["state"]["tresorerie"] == []
-    refused = next(item for item in result["warnings"] if "recu-aminata.docx" in item["message"])
-    assert "pieces.rar/recu-aminata.docx" in refused["message"]
-    assert "recette" in refused["message"]
+    assert result["state"]["clients"] == []
+    assert sum(row["decaissements"] for row in result["state"]["tresorerie"]) == 250_000
 
 
 def test_general_zip_books_revenue_and_expense():

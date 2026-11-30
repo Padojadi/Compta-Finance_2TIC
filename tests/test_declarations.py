@@ -222,9 +222,10 @@ NET A PAYER EUROS TTC: 6,50
 
 def test_already_imported_files_fill_the_forms_and_a_new_file_updates_them():
     reset()
-    refused = import_files([("cardalis.docx", _docx(CARDALIS))], "recette")
-    assert refused["imported"][0]["status"] == "rejete"
-    assert refused["declarations_maj"] == []
+    received = import_files([("cardalis.docx", _docx(CARDALIS))], "recette")
+    assert received["imported"][0]["status"] == "importe"
+    assert received["state"]["fournisseurs"] == []
+    assert received["state"]["clients"]
 
     booked = import_files([("facture-9900001.docx", _docx(LIGNE))], "depense")
     assert booked["imported"][0]["status"] == "importe"

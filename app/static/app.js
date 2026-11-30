@@ -437,7 +437,7 @@ function renderDashboard() {
   return `
     ${model.state.demo ? `<div class="banner demo">Jeu de démonstration chargé. Les montants servent à lire les états, ils ne sont pas ceux d'une société réelle.</div>` : ""}
     <div class="kpi-grid">${cards}</div>
-    <section class="card"><div class="card-head"><div><h2>Importer les pièces</h2><p>PDF, Word, JPEG, JPG, PNG, TIFF, scans, dossier, zip ou rar. Plusieurs fichiers partent en une fois. Le contenu décide s'il s'agit d'une recette ou d'une dépense. Général accepte les deux. Un doublon est signalé avec le nom des fichiers et n'est pas comptabilisé.</p></div></div>${importLanes(false)}</section>
+    <section class="card"><div class="card-head"><div><h2>Importer les pièces</h2><p>PDF, Word, JPEG, JPG, PNG, TIFF, scans, dossier, zip ou rar. Plusieurs fichiers partent en une fois. Recettes comptabilise chaque fichier comme une recette. Dépenses comptabilise chaque fichier comme une dépense. Général suit le contenu. Un doublon est signalé avec le nom des fichiers et n'est pas comptabilisé.</p></div></div>${importLanes(false)}</section>
     <section class="card"><h2>Contrôles ${year}</h2>${checks}${openAlerts.length ? `<p class="note">${openAlerts.length} alerte(s) de doublon non lue(s). Voir Pièces et alertes.</p>` : ""}</section>
     <section class="card"><h2>Ce que cet état ajoute au modèle</h2><ul class="list">${(model.ameliorations || []).map((item) => `<li>${esc(item)}</li>`).join("")}</ul></section>`;
 }
@@ -644,7 +644,7 @@ function renderPieces() {
     return `<article class="piece"><div><strong>${esc(document.filename)}</strong> <span class="status ${esc(document.status)}">${esc(statusLabel[document.status] || document.status)}</span><div class="note">${flux ? esc(flux) + " · " : ""}${esc(extracted.partie || "")} ${extracted.numero ? "· " + esc(extracted.numero) : ""}${amount}${origin}</div>${document.excerpt ? `<pre>${esc(document.excerpt)}</pre>` : ""}${qualify}</div><div class="actions"><a class="ghost" href="/api/documents/${esc(document.id)}/file">Télécharger</a>${force}<button type="button" class="danger" data-action="delete-doc" data-id="${esc(document.id)}">Supprimer</button></div></article>`;
   }).join("") : "<p>Aucune pièce importée.</p>";
   const alertCards = alerts.length ? alerts.map((alert) => `<article class="banner ${alert.acknowledged ? "" : "alert"}"><div>${esc(alert.message)}</div><div class="files">${(alert.files || []).map((name) => `<span>${esc(name)}</span>`).join("")}</div>${alert.acknowledged ? "" : `<button type="button" class="ghost" data-action="ack" data-id="${esc(alert.id)}">Marquer comme lue</button>`}</article>`).join("") : "<p>Aucune alerte de doublon.</p>";
-  return `<section class="card"><div class="card-head"><div><h2>Pièces</h2><p>Le contenu de chaque fichier est lu. Général accepte recettes et dépenses. Recettes et Dépenses refusent l'autre sens. Un fichier identique, une même facture ou une opération déjà saisie déclenche une alerte et n'entre pas dans les états.</p></div></div>${importLanes(true)}${cards}</section><section class="card"><h2>Alertes de doublon</h2>${alertCards}</section>`;
+  return `<section class="card"><div class="card-head"><div><h2>Pièces</h2><p>Le contenu de chaque fichier est lu. Recettes comptabilise chaque fichier comme une recette. Dépenses comptabilise chaque fichier comme une dépense. Général suit le contenu. Un fichier identique, une même facture ou une opération déjà saisie déclenche une alerte et n'entre pas dans les états.</p></div></div>${importLanes(true)}${cards}</section><section class="card"><h2>Alertes de doublon</h2>${alertCards}</section>`;
 }
 
 const PAGES = {
@@ -741,9 +741,9 @@ let importVoie = "general";
 
 function importLanes(compact) {
   const lanes = [
-    ["general", "Général (tout)", "Fichiers, dossier, zip ou rar. Recettes et dépenses : le contenu décide."],
-    ["recette", "Recettes", "Tout chèque, et tout crédit d'un compte 2TIC, 2TIC SUARL ou Paul Diouf. Dossier, zip ou rar."],
-    ["depense", "Dépenses", "Factures et paiements fournisseurs. Dossier, zip ou rar."],
+    ["general", "Général (tout)", "Fichiers, dossier, zip ou rar. Le contenu décide entre recette et dépense."],
+    ["recette", "Recettes", "Chaque fichier déposé ici est une recette. Dossier, zip ou rar."],
+    ["depense", "Dépenses", "Chaque fichier déposé ici est une dépense. Dossier, zip ou rar."],
   ];
   return `<div class="lanes">${lanes.map(([voie, label, hint]) => `<div class="${compact ? "lane lane-compact" : "drop lane"}" data-voie="${voie}"><button type="button" class="${compact ? "secondary" : ""}" data-action="import" data-voie="${voie}"><strong>${label}</strong>${compact ? "" : `<span>${hint}</span>`}</button><button type="button" class="ghost" data-action="import-folder" data-voie="${voie}">Dossier</button></div>`).join("")}</div>`;
 }

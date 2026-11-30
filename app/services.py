@@ -293,6 +293,7 @@ def _import_one(state, priors, filename, payload, company, rate, voie: str = "ge
     text = extracted["text"]
     parsed = parse_document(text, company, rate) if text else {}
     parsed["method"] = extracted["method"]
+    _apply_lane(parsed, voie)
     digest = sha256_bytes(payload)
     finger = fingerprint(text)
     candidate = {
@@ -334,26 +335,6 @@ def _import_one(state, priors, filename, payload, company, rate, voie: str = "ge
         duplicate["id"] = new_id()
         store.insert_alert(duplicate)
         alerts.append(duplicate)
-    elif voie in {"recette", "depense"} and parsed.get("flux") != voie:
-        document["status"] = "rejete"
-        flux = parsed.get("flux") or ""
-        if voie == "recette" and flux == "depense":
-            message = (
-                f"Le fichier « {safe_name} » est une dépense. "
-                "Le bouton Recettes n'accepte que des recettes. Il n'a pas été comptabilisé."
-            )
-        elif voie == "depense" and flux == "recette":
-            message = (
-                f"Le fichier « {safe_name} » est une recette. "
-                "Le bouton Dépenses n'accepte que des dépenses. Il n'a pas été comptabilisé."
-            )
-        else:
-            attendu = "une recette" if voie == "recette" else "une dépense"
-            message = (
-                f"Le fichier « {safe_name} » a été lu, mais son contenu ne le classe pas comme {attendu}. "
-                "Il n'a pas été comptabilisé."
-            )
-        warnings.append({"level": "attention", "message": message, "files": [safe_name]})
     elif parsed.get("devise") == "EUR":
         _convert_euro(state, parsed, warnings, safe_name)
         if parsed.get("sens") == "a_qualifier":
@@ -362,14 +343,17 @@ def _import_one(state, priors, filename, payload, company, rate, voie: str = "ge
             _apply_parsed(state, document, parsed, warnings, alerts)
     elif parsed.get("devise") not in {"", "XOF"}:
         document["status"] = "devise"
+        lane = " Il reste classé en recette." if voie == "recette" else " Il reste classé en dépense." if voie == "depense" else ""
         message = (
             f"Le fichier « {safe_name} » est en {parsed['devise']}. "
             "Il n'a pas été converti en XOF : saisissez le montant en francs dans le formulaire."
+            + lane
         )
         warnings.append({"level": "attention", "message": message, "files": [safe_name]})
     elif parsed.get("ttc") is None and parsed.get("montant_ht") is None:
         document["status"] = "a_qualifier"
-        message = f"Le fichier « {safe_name} » a été lu, sans montant exploitable. Qualifiez-le dans Pièces avant de le comptabiliser."
+        lane = " Il est classé en recette." if voie == "recette" else " Il est classé en dépense." if voie == "depense" else ""
+        message = f"Le fichier « {safe_name} » a été lu, sans montant exploitable.{lane} Qualifiez-le dans Pièces avant de le comptabiliser."
         warnings.append({"level": "info", "message": message, "files": [safe_name]})
     elif parsed.get("sens") == "a_qualifier":
         document["status"] = "a_qualifier"
@@ -429,16 +413,37 @@ def _convert_euro(state: dict, parsed: dict, warnings: list, filename: str) -> N
     )
 
 
+def _apply_lane(parsed: dict, voie: str) -> None:
+    """Recettes comptabilise chaque fichier en recette, Dépenses en dépense."""
+    if voie not in {"recette", "depense"} or not parsed:
+        return
+    sens = parsed.get("sens") or ""
+    kind = parsed.get("doc_type") or ""
+    payment = sens in {"encaissement", "decaissement"} or kind in {"cheque", "recu", "releve"} or bool(parsed.get("credits"))
+    if voie == "recette":
+        parsed["sens"] = "encaissement" if payment else "client"
+        parsed["flux"] = "recette"
+        if parsed["sens"] == "client":
+            parsed["nature"] = "externe"
+    elif sens == "immobilisation" or parsed.get("nature") == "immobilisation":
+        parsed["sens"] = "fournisseur"
+        parsed["flux"] = "depense"
+    else:
+        parsed["sens"] = "decaissement" if payment else "fournisseur"
+        parsed["flux"] = "depense"
+
+
 def _apply_parsed(state: dict, document: dict, parsed: dict, warnings: list, alerts: list | None = None) -> None:
     credits = parsed.get("credits") or []
-    if parsed.get("sens") == "encaissement" and credits:
+    if parsed.get("sens") in {"encaissement", "decaissement"} and credits:
         effects = []
+        direction = parsed.get("sens")
         for item in credits:
             one = {key: value for key, value in parsed.items() if key not in {"credits", "_effects"}}
             one["ttc"] = item.get("amount")
             one["montant_ht"] = item.get("amount")
             one["tva"] = 0
-            one["sens"] = "encaissement"
+            one["sens"] = direction
             one["numero"] = ""
             one["numero_cheque"] = ""
             if item.get("date"):
