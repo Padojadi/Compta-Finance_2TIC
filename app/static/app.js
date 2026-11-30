@@ -742,7 +742,7 @@ let importVoie = "general";
 function importLanes(compact) {
   const lanes = [
     ["general", "Général (tout)", "Fichiers, dossier, zip ou rar. Recettes et dépenses : le contenu décide."],
-    ["recette", "Recettes", "Chèques, paiements à 2TIC, reçus au nom de Paul Diouf ou d'un autre nom. Dossier, zip ou rar."],
+    ["recette", "Recettes", "Tout chèque, et tout crédit d'un compte 2TIC, 2TIC SUARL ou Paul Diouf. Dossier, zip ou rar."],
     ["depense", "Dépenses", "Factures et paiements fournisseurs. Dossier, zip ou rar."],
   ];
   return `<div class="lanes">${lanes.map(([voie, label, hint]) => `<div class="${compact ? "lane lane-compact" : "drop lane"}" data-voie="${voie}"><button type="button" class="${compact ? "secondary" : ""}" data-action="import" data-voie="${voie}"><strong>${label}</strong>${compact ? "" : `<span>${hint}</span>`}</button><button type="button" class="ghost" data-action="import-folder" data-voie="${voie}">Dossier</button></div>`).join("")}</div>`;

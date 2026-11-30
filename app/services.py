@@ -430,6 +430,26 @@ def _convert_euro(state: dict, parsed: dict, warnings: list, filename: str) -> N
 
 
 def _apply_parsed(state: dict, document: dict, parsed: dict, warnings: list, alerts: list | None = None) -> None:
+    credits = parsed.get("credits") or []
+    if parsed.get("sens") == "encaissement" and credits:
+        effects = []
+        for item in credits:
+            one = {key: value for key, value in parsed.items() if key not in {"credits", "_effects"}}
+            one["ttc"] = item.get("amount")
+            one["montant_ht"] = item.get("amount")
+            one["tva"] = 0
+            one["sens"] = "encaissement"
+            one["numero"] = ""
+            one["numero_cheque"] = ""
+            if item.get("date"):
+                one["date"] = item["date"]
+            if item.get("party"):
+                one["partie"] = item["party"]
+            _apply_payment(state, document, one, warnings, alerts if alerts is not None else [])
+            effects.extend(one.get("_effects") or [])
+        if effects:
+            parsed["_effects"] = effects
+        return
     sens = parsed.get("sens")
     if sens in {"encaissement", "decaissement"}:
         _apply_payment(state, document, parsed, warnings, alerts if alerts is not None else [])

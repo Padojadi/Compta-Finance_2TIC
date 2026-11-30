@@ -55,11 +55,84 @@ def test_parse_sales_invoice_and_supplier_invoice():
 def test_parse_cheque():
     parsed = parse_document(CHEQUE, "2TIC", 0.18)
     assert parsed["doc_type"] == "cheque"
-    assert parsed["sens"] == "decaissement"
-    assert parsed["flux"] == "depense"
+    assert parsed["sens"] == "encaissement"
+    assert parsed["flux"] == "recette"
     assert parsed["numero_cheque"] == "458721"
     assert parsed["ttc"] == 500_000
     assert parsed["date"] == "2026-06-05"
+    assert "Orange" in parsed["partie"]
+
+
+def test_every_cheque_is_a_receipt_whoever_the_payee():
+    payees = ("2TIC", "2TIC SUARL", "Paul D Jacques Diouf", "Paul Dominique Jacques Diouf", "Paul Diou", "Orange Sénégal")
+    for payee in payees:
+        text = f"CHEQUE N° 77\nDate : 02/02/2026\nÀ l'ordre de : {payee}\nDe la part de : Moussa Ba\nMontant : 40 000 FCFA\n"
+        parsed = parse_document(text, "2TIC", 0.18)
+        assert parsed["flux"] == "recette", payee
+        assert parsed["sens"] == "encaissement", payee
+        assert parsed["ttc"] == 40_000
+        assert "Moussa" in parsed["partie"]
+
+
+def test_account_credits_are_receipts_and_debits_are_left_out():
+    text = """
+RELEVE DE COMPTE
+Titulaire : Paul Dominique Jacques Diouf
+Date : 15/03/2026
+12/03/2026 Virement reçu de SONATEL Crédit 1 500 000 FCFA
+13/03/2026 Frais Débit 5 000 FCFA
+14/03/2026 Versement de Awa Sarr Crédit 80 000 FCFA
+"""
+    parsed = parse_document(text, "2TIC", 0.18)
+    assert parsed["flux"] == "recette"
+    assert parsed["ttc"] == 1_580_000
+    assert [(row["party"], row["amount"], row["date"]) for row in parsed["credits"]] == [
+        ("SONATEL", 1_500_000, "2026-03-12"),
+        ("Awa Sarr", 80_000, "2026-03-14"),
+    ]
+
+
+def test_credit_on_each_named_account_is_a_receipt():
+    accounts = ("2TIC", "2TIC SUARL", "Paul D Jacques Diouf", "Paul Dominique Jacques Diouf", "Paul Diou")
+    for account in accounts:
+        text = f"AVIS DE CREDIT\nCompte au nom de {account}\nDate : 04/04/2026\nMontant : 120 000 FCFA\nVirement reçu de CBAO\n"
+        parsed = parse_document(text, "2TIC", 0.18)
+        assert parsed["flux"] == "recette", account
+        assert parsed["ttc"] == 120_000
+        assert parsed["credits"][0]["amount"] == 120_000
+        assert "CBAO" in parsed["credits"][0]["party"]
+
+
+def test_credit_marked_on_a_statement_column_is_a_receipt():
+    text = """
+RELEVE DE COMPTE
+Titulaire : 2TIC SUARL
+Date Libellé Débit Crédit
+03/05/2026 Virement SONATEL 250 000 CR
+04/05/2026 Retrait 10 000 D
+"""
+    parsed = parse_document(text, "2TIC", 0.18)
+    assert parsed["flux"] == "recette"
+    assert parsed["ttc"] == 250_000
+    assert len(parsed["credits"]) == 1
+
+
+def test_a_credit_on_someone_elses_account_is_not_a_receipt():
+    text = """
+RELEVE DE COMPTE
+Titulaire : Orange Sénégal
+01/02/2026 Virement Crédit 90 000 FCFA
+"""
+    parsed = parse_document(text, "2TIC", 0.18)
+    assert parsed["flux"] != "recette"
+
+
+def test_payment_terms_do_not_turn_a_supplier_invoice_into_a_receipt():
+    text = SUPPLIER + "\nRèglement : crédit 30 jours\nBanque : BICIS\n"
+    parsed = parse_document(text, "2TIC", 0.18)
+    assert parsed["sens"] == "fournisseur"
+    assert parsed["flux"] == "depense"
+    assert "credits" not in parsed
 
 
 def test_same_invoice_number_is_a_duplicate_and_names_both_files():

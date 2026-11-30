@@ -168,10 +168,42 @@ def test_expense_button_books_a_supplier_invoice_and_refuses_revenue():
         "depense",
     )
     assert any("Orange" in row["fournisseur"] for row in result["state"]["fournisseurs"])
-    assert sum(row["decaissements"] for row in result["state"]["tresorerie"]) == 500_000
+    assert sum(row["decaissements"] for row in result["state"]["tresorerie"]) == 0
     assert sum(row["encaissements"] for row in result["state"]["tresorerie"]) == 0
     refused = next(item for item in result["warnings"] if "recu-aminata.docx" in item["message"])
     assert "recette" in refused["message"]
+    refused_cheque = next(item for item in result["warnings"] if "cheque-orange.docx" in item["message"])
+    assert "recette" in refused_cheque["message"]
+
+
+STATEMENT = """
+RELEVE DE COMPTE
+Titulaire : Paul Dominique Jacques Diouf
+12/03/2026 Virement reçu de SONATEL Crédit 1 500 000 FCFA
+13/03/2026 Frais Débit 5 000 FCFA
+14/03/2026 Versement de Awa Sarr Crédit 80 000 FCFA
+"""
+
+
+def test_general_books_a_third_party_cheque_and_each_account_credit_as_revenue():
+    result = import_files(
+        [
+            ("cheque-orange.docx", _docx(CHEQUE)),
+            ("releve-paul.docx", _docx(STATEMENT)),
+        ],
+        "general",
+    )
+    incoming = sorted(row["encaissements"] for row in result["state"]["tresorerie"])
+    assert incoming == [80_000, 500_000, 1_500_000]
+    assert result["state"]["fournisseurs"] == []
+    labels = " ".join(row["libelle"] for row in result["state"]["tresorerie"])
+    assert "SONATEL" in labels
+    assert "Awa Sarr" in labels
+    assert "Orange" in labels
+    debit = sum(row["debit"] for row in result["state"]["journal"])
+    credit = sum(row["credit"] for row in result["state"]["journal"])
+    assert debit == credit
+    assert not any(row["debit"] == 5_000 or row["credit"] == 5_000 for row in result["state"]["journal"])
 
 
 def test_a_file_refused_on_one_button_can_be_booked_on_the_other():

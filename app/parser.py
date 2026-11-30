@@ -198,7 +198,134 @@ def _ours(name: str, company: str) -> bool:
     if "2tic" in compact:
         return True
     words = set(folded_name.split())
-    return "paul" in words and "diouf" in words
+    # Paul Diouf, Paul D Jacques Diouf, Paul Dominique Jacques Diouf.
+    # « Paul Diou » est la lecture tronquée du même nom.
+    return "paul" in words and any(word.startswith("diou") for word in words)
+
+
+_HOLDER_LABELS = (
+    r"compte\s+au\s+nom\s+de",
+    r"titulaire(?:\s+du\s+compte)?",
+    r"intitul[eé](?:\s+du\s+compte)?",
+    r"nom\s+du\s+compte",
+    r"au\s+nom\s+de",
+)
+
+
+def _holder_name(text: str, company: str) -> str:
+    """Nom du titulaire quand le compte est celui de 2TIC ou de Paul Diouf."""
+    for label in _HOLDER_LABELS:
+        party = _party_after(text, label)
+        if party and _ours(party, company):
+            return party
+    head = "\n".join((text or "").splitlines()[:6])
+    folded = fold(head)
+    compact = re.sub(r"[^a-z0-9]", "", folded)
+    if "2tic" in compact:
+        return "2TIC SUARL" if "suarl" in folded else (company.strip() or "2TIC")
+    if re.search(r"\bpaul\b", folded) and re.search(r"\bdiouf\b", folded):
+        if "dominique" in folded:
+            return "Paul Dominique Jacques Diouf"
+        return "Paul D Jacques Diouf"
+    if re.search(r"\bpaul\b", folded) and re.search(r"\bdiou\b", folded):
+        return "Paul Diou"
+    return ""
+
+
+def _held_by_us(text: str, company: str) -> bool:
+    for label in _HOLDER_LABELS:
+        party = _party_after(text, label)
+        if party and _ours(party, company):
+            return True
+    if not re.search(r"\b(releve|avis de credit)\b", fold(text)):
+        return False
+    return bool(_holder_name(text, company))
+
+
+def _counterparty(text: str) -> str:
+    match = re.search(
+        r"(?:re[cç]u\s+de|virement(?:\s+re[cç]u)?\s+(?:de|du)|versement\s+de|de\s+la\s+part\s+de)\s*[:\-]?\s*(.+)",
+        text or "",
+        flags=re.IGNORECASE,
+    )
+    if not match:
+        return ""
+    tail = re.split(r"\b(?:cr[eé]dits?|d[eé]bits?|montant)\b|\d", match.group(1), maxsplit=1, flags=re.IGNORECASE)[0]
+    party = _clean_party(tail)
+    return "" if party.lower() in {"credit", "debit"} else party
+
+
+def _amount_near_credit(line: str) -> float | None:
+    """Montant d'un crédit, hors délai de paiement et hors crédit de TVA."""
+    folded_line = fold(line)
+    if re.search(r"credit\s+(?:de\s+)?\d+\s+jours", folded_line):
+        return None
+    if re.search(r"credit\s+de\s+tva", folded_line):
+        return None
+    if re.search(r"\bdebits?\b", folded_line) and not re.search(r"\bcredits?\b", folded_line):
+        return None
+    for pattern in (
+        r"credits?\s*[:\-]?\s*" + AMOUNT,
+        AMOUNT + r"\s*(?:fcfa|xof|f\s*cfa)?\s*credits?\b",
+    ):
+        match = re.search(pattern, folded_line)
+        if not match:
+            continue
+        value = parse_amount_token(match.group(1))
+        if value is not None and 0 < value < 1_000_000_000:
+            return value
+    return None
+
+
+def _amount_marked_credit(line: str) -> float | None:
+    """Montant en fin de ligne marqué CR ou C, sur un relevé à deux colonnes."""
+    folded_line = fold(line)
+    if re.search(r"\bdebits?\b", folded_line):
+        return None
+    match = re.search(r"(?:^|\s)" + AMOUNT + r"\s*(?:cr|c)\s*$", folded_line)
+    if not match:
+        return None
+    value = parse_amount_token(match.group(1))
+    if value is None or value <= 0 or value >= 1_000_000_000:
+        return None
+    return value
+
+
+def _account_credits(text: str, company: str) -> list[dict]:
+    """Chaque crédit d'un compte 2TIC ou Paul Diouf. Un débit n'est pas repris."""
+    if not _held_by_us(text, company):
+        return []
+    folded = fold(text)
+    statement = bool(re.search(r"\bdebit", folded) and re.search(r"\bcredit", folded))
+    holder = _holder_name(text, company) or company.strip() or "2TIC"
+    rows = []
+    for raw in (text or "").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        amount = _amount_near_credit(line)
+        if amount is None and statement:
+            amount = _amount_marked_credit(line)
+        if amount is None:
+            continue
+        party = _counterparty(line)
+        if party and _ours(party, company):
+            party = ""
+        rows.append({"amount": amount, "date": _parse_date(line), "party": party or holder})
+    if rows:
+        return rows
+    if not re.search(r"avis de credit", folded):
+        return []
+    amount = _search_amount(text, r"(?:montant|somme)")
+    if amount is None:
+        token = re.search(AMOUNT + r"\s*(?:fcfa|xof|f\s*cfa)\b", folded)
+        amount = parse_amount_token(token.group(1)) if token else None
+    if amount is None or amount <= 0:
+        return []
+    party = _counterparty(text)
+    if party and _ours(party, company):
+        party = ""
+    return [{"amount": amount, "date": _parse_date(text), "party": party or holder}]
 
 
 def _flux(sens: str) -> str:
@@ -348,12 +475,14 @@ def parse_document(text: str, company_name: str = "", vat_rate: float = 0.18) ->
     named_for = _party_after(source, r"au nom de")
     paid_to = _party_after(source, r"(?:paiement|versement|virement|r[eè]glement)\s+[àa]")
     if kind == "cheque":
+        # Tout chèque est une recette : à l'ordre de 2TIC, de 2TIC SUARL,
+        # de Paul Diouf, ou de tout autre bénéficiaire.
+        sens = "encaissement"
+        drawer = _party_after(source, r"(?:tireur|emetteur|émetteur|de la part de)") or named_for
         if _ours(beneficiary, company):
-            sens = "encaissement"
-            party = _party_after(source, r"(?:tireur|emetteur|émetteur|de la part de)") or named_for or "Client"
+            party = drawer or "Client"
         else:
-            sens = "decaissement"
-            party = beneficiary or party
+            party = drawer or beneficiary or party or "Client"
     elif kind == "recu":
         if received_from or named_for:
             sens = "encaissement"
@@ -390,13 +519,25 @@ def parse_document(text: str, company_name: str = "", vat_rate: float = 0.18) ->
         issuer = "Fabakhaira"
     elif "stackblitz" in folded or "bolt.new" in folded:
         issuer = "StackBlitz"
+    credit_rows = _account_credits(source, company) if kind not in {"facture", "cheque"} and currency in {"", "XOF"} else []
     if issuer and kind == "autre" and (ht is not None or ttc is not None):
         kind = "facture"
         sens = "fournisseur"
         party = issuer
+        credit_rows = []
     elif issuer and kind in {"facture", "recu"}:
         sens = "fournisseur" if kind == "facture" else sens
         party = issuer
+        if kind == "facture":
+            credit_rows = []
+    if credit_rows:
+        sens = "encaissement"
+        named = next((item["party"] for item in credit_rows if item.get("party")), "")
+        party = named or _holder_name(source, company) or party or "Client"
+        total = sum(item["amount"] for item in credit_rows)
+        ttc_i = money(total)
+        ht_i = ttc_i
+        tva_i = 0
     net_due = _search_amount(source, r"net\s*[àa]\s*(?:payer|devoir)")
     acompte = _search_amount(source, r"acompte")
     settled = bool(
@@ -413,7 +554,7 @@ def parse_document(text: str, company_name: str = "", vat_rate: float = 0.18) ->
         confidence = "basse"
     elif not invoice_number and not cheque_number:
         confidence = "moyenne"
-    return {
+    result = {
         "doc_type": kind,
         "sens": sens,
         "flux": _flux(sens),
@@ -432,3 +573,9 @@ def parse_document(text: str, company_name: str = "", vat_rate: float = 0.18) ->
         "confiance": confidence,
         "contrat": _party_after(source, r"(?:contrat|bon de commande)\s*(?:n[°ºo])?"),
     }
+    if credit_rows and sens == "encaissement":
+        result["credits"] = [
+            {"amount": money(item["amount"]), "date": item.get("date") or "", "party": item.get("party") or party}
+            for item in credit_rows
+        ]
+    return result
